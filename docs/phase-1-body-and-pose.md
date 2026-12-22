@@ -27,6 +27,9 @@
   - 通过 `SetBoneMatrix` 写回 Body。
 - 模型变化时销毁旧 Body 并重新创建。
 - 在 `RenderScene` 中更新 Body 实体位置和朝向。
+- 用移动相机代替移动头：`CalcView` 把相机原点设到玩家的 `eyes` 附件，避免头遮挡相机与穿模。
+- 恢复 Facepunch base `GM:CalcView` 的视图调用链，包括载具、`drive`、玩家类和 `WEAPON:CalcView`。
+- 恢复 Facepunch base `GM:CalcViewModelView` 的 viewmodel 调用链，包括 `WEAPON:GetViewModelPosition` 与 `WEAPON:CalcViewModelView`。
 
 ### 暂不实现（非关键逻辑）
 
@@ -51,6 +54,9 @@ lua/
     pose.lua                       -- forward 计算与 BuildBonePositions 姿势复制
     body.lua                       -- Body 创建、查找、模型变化重建、清理
     sync.lua                       -- RenderScene 中更新实体位置与朝向
+    eye_origin.lua                 -- eyes 附件位置查询与按模型缓存
+    calc_view.lua                  -- CalcView：移动相机 + Facepunch 视图调用链
+    view_model_view.lua            -- CalcViewModelView：移动 viewmodel + Facepunch 调用链
 ```
 
 各模块通过 `include` 返回一个 class 表，实例由 metatable + `__index` 实现：
@@ -60,6 +66,9 @@ lua/
 - `Pose.new(config, bones)` → `Pose`
 - `Body.new(config, pose)` → `Body`
 - `Sync.new(config)` → `Sync`
+- `EyeOrigin.new(config)` → `EyeOrigin`
+- `CalcView.new(eyeOrigin)` → `CalcView`
+- `ViewModelView.new(eyeOrigin)` → `ViewModelView`
 
 启动入口用 `FirstPersonBody.new()` 创建应用实例并注入依赖。全局只暴露这个 `FirstPersonBody` 实例。
 
@@ -76,11 +85,12 @@ lua/
 
 | 字段 | 默认值 | 说明 |
 |---|---:|---|
-| `Enabled` | `true` | 是否启用 Body 创建与同步 |
+| `Enabled` | `true` | 是否启用 Body 创建、骨骼同步与相机/viewmodel 调整；关闭时相关 hooks 返回 `nil`，交回默认实现 |
 | `ForwardDistance` | `14` | 骨骼平移在相机 yaw 平面内向前偏移的距离 |
 | `SideOffset` | `0` | 骨骼平移在相机右方向的偏移，正值向左侧偏移以对齐参考公式 |
 | `ViewForwardOffset` | `40` | Body 实体原点相对相机的向前偏移 |
 | `ViewUpOffset` | `24` | Body 实体原点相对相机的向上偏移 |
+| `EyeAttachment` | `"eyes"` | 用于替换相机原点的玩家附件名 |
 | `RenderBoundsMin` | `Vector(-1024, -1024, -1024)` | 防剔除的渲染包围盒 |
 | `RenderBoundsMax` | `Vector(1024, 1024, 1024)` | 防剔除的渲染包围盒 |
 
@@ -88,14 +98,17 @@ lua/
 
 - `FirstPersonBody.EnsureBody`（`Think`）：检查 LocalPlayer 与模型，按需创建/重建 Body。
 - `FirstPersonBody.SyncBody`（`RenderScene`）：每帧更新 Body 实体位置与朝向。
+- `FirstPersonBody.CalcView`（`CalcView`）：以 eyes 附件位置为相机原点，并执行 Facepunch 视图链。
+- `FirstPersonBody.CalcViewModelView`（`CalcViewModelView`）：以同一次相机偏移修正 viewmodel 位置，并执行 Facepunch viewmodel 链。
 
 ## 与参考实现的关键差异
 
 1. 不写 `ply.Body`，也不创建 `Body_NoDraw` / `Body_Shadow_*`。
 2. 不因动画序列变化重建，仅模型变化时重建。
-3. 不 park 头、颈、hair、手臂，也不做 `Body_NoDraw` 姿势混合。
+3. 不 park 头、颈、hair、手臂，也不做 `Body_NoDraw` 姿势混合；头部遮挡问题改为通过移动相机到 `eyes` 附件解决。
 4. 不提供 CVar 和设置菜单；参数通过 `FirstPersonBody.Config` 调整。
 5. 不处理第三人称、死亡、载具等情况；这些抑制逻辑属于后续阶段。
+6. `CalcView` 返回的相机原点不再是原始 `EyePos`，而是 `eyes` 附件位置；射击射线与视觉原点的一致性不在本模块范围。
 
 ## 游戏内验证
 
@@ -107,10 +120,11 @@ lua/
 4. 控制台执行 `lua_run FirstPersonBody:ClearBody()`，下一帧 Body 应自动重建。
 5. 切换玩家模型，旧 Body 应被移除，新 Body 应使用新模型。
 6. 调整 `FirstPersonBody.Config.ForwardDistance` 或 `Enabled` 后，下一帧应体现修改。
+7. 使用带自定义 `WEAPON:CalcView` 的武器时，视图应同时保留武器调整与 eyes 附件相机修正。
 
 已知的预期现象（第一阶段按设计不处理）：
 
-- 第一人称下可能看到头部/颈部内部几何或手臂穿模，因为还没有 park 这些骨骼。
+- 第一人称不穿模依赖移动相机到 `eyes` 附件；`CalcView` 的 origin 与原始 `EyePos` 不一致，射击射线需要后续单独对齐。
 - 第三人称、死亡、载具中 Body 仍可能被绘制，因为还没有状态抑制逻辑。
 - 没有 Body 阴影，也没有手部/viewmodel 兼容。
 
