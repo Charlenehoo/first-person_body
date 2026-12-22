@@ -1,0 +1,117 @@
+# Phase 1：创建 Body 与骨骼姿势同步
+
+日期：2026-12-22
+
+本阶段是对参考 First Person Body（workshop 3104967124）的最小重写，**不复刻它的全部行为**。
+
+## 范围决定
+
+- 使用全新接口，不沿用参考 FPB 的 `ply.Body`、`cl_gm_body*` CVar 与 `cl_body.*` hook。
+- 第一阶段只实现创建 clientside Body，以及把玩家骨骼姿势同步到 Body。
+- 模块按职责拆分，`lua/autorun/client/` 只保留启动入口。
+- 仅在 LocalPlayer 模型变化时重建 Body。
+- 测试时停用原 First Person Body，新插件作为替代品。
+
+## 关键逻辑与非关键逻辑
+
+### 本阶段实现（关键逻辑）
+
+- 为 LocalPlayer 创建一个与玩家当前模型相同的 clientside prop。
+- 关闭 IK、物理与阴影，设置为玩家的子实体。
+- 调用一次 `SetupBones()` 让 clientside prop 的骨骼数量可用，再挂载 `BuildBonePositions` 回调。
+- 在 `BuildBonePositions` 中：
+  - 调用 `ply:SetupBones()` 刷新玩家骨骼矩阵；
+  - 按骨名把 Body 骨骼索引映射到 Player 骨骼索引并缓存；
+  - 把玩家每根对应骨骼的平移与角度复制到 Body；
+  - 对平移应用参考实现的 `forward` 偏移；
+  - 通过 `SetBoneMatrix` 写回 Body。
+- 模型变化时销毁旧 Body 并重新创建。
+- 在 `RenderScene` 中更新 Body 实体位置和朝向。
+
+### 暂不实现（非关键逻辑）
+
+- `Body_Shadow_1..4`、阴影与 `cl_drawownshadow` 兼容。
+- `Body_NoDraw` 的 idle 姿势混合与蹲跳平滑。
+- 头、颈、hair、手臂/手的 park（隐藏）。
+- 手部兼容与 viewmodel 武器列表。
+- 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
+- 载具、VR、观察者、布娃娃、俯卧、死亡等状态抑制。
+- 第三方 addon 兼容。
+- UI、本地化、提示、Spell/Menu、微优化缓存。
+
+## 模块结构
+
+```text
+lua/
+  autorun/client/
+    first-person_body.lua          -- 唯一的启动入口，只负责加载模块与注册 hook
+  first_person_body/client/
+    config.lua                     -- 第一阶段可调参数
+    bones.lua                      -- 骨名映射与按模型对缓存
+    pose.lua                       -- forward 计算与 BuildBonePositions 姿势复制
+    body.lua                       -- Body 创建、查找、模型变化重建、清理
+    sync.lua                       -- RenderScene 中更新实体位置与朝向
+```
+
+各模块通过 `include` 返回一个 class 表，实例由 metatable + `__index` 实现：
+
+- `FirstPersonBodyConfig.new()` → `FirstPersonBodyConfig`
+- `Bones.new()` → `Bones`
+- `Pose.new(config, bones)` → `Pose`
+- `Body.new(config, pose)` → `Body`
+- `Sync.new(config)` → `Sync`
+
+启动入口用 `FirstPersonBody.new()` 创建应用实例并注入依赖。全局只暴露这个 `FirstPersonBody` 实例。
+
+## 新接口
+
+### 全局表
+
+- `FirstPersonBody:GetBody()`：当前有效的 Body 实体，没有则返回 `nil`。
+- `FirstPersonBody:ClearBody()`：销毁当前 Body；下一帧 `Think` 会按需重建。
+- `FirstPersonBody:Shutdown()`：移除本插件的 hooks 并销毁 Body。
+- `FirstPersonBody.Config`：`FirstPersonBodyConfig` 实例，运行时可改的第一阶段参数。
+
+### Config
+
+| 字段 | 默认值 | 说明 |
+|---|---:|---|
+| `Enabled` | `true` | 是否启用 Body 创建与同步 |
+| `ForwardDistance` | `14` | 骨骼平移在相机 yaw 平面内向前偏移的距离 |
+| `SideOffset` | `0` | 骨骼平移在相机右方向的偏移，正值向左侧偏移以对齐参考公式 |
+| `ViewForwardOffset` | `40` | Body 实体原点相对相机的向前偏移 |
+| `ViewUpOffset` | `24` | Body 实体原点相对相机的向上偏移 |
+| `RenderBoundsMin` | `Vector(-1024, -1024, -1024)` | 防剔除的渲染包围盒 |
+| `RenderBoundsMax` | `Vector(1024, 1024, 1024)` | 防剔除的渲染包围盒 |
+
+### Hook ID
+
+- `FirstPersonBody.EnsureBody`（`Think`）：检查 LocalPlayer 与模型，按需创建/重建 Body。
+- `FirstPersonBody.SyncBody`（`RenderScene`）：每帧更新 Body 实体位置与朝向。
+
+## 与参考实现的关键差异
+
+1. 不写 `ply.Body`，也不创建 `Body_NoDraw` / `Body_Shadow_*`。
+2. 不因动画序列变化重建，仅模型变化时重建。
+3. 不 park 头、颈、hair、手臂，也不做 `Body_NoDraw` 姿势混合。
+4. 不提供 CVar 和设置菜单；参数通过 `FirstPersonBody.Config` 调整。
+5. 不处理第三人称、死亡、载具等情况；这些抑制逻辑属于后续阶段。
+
+## 游戏内验证
+
+先停用原 First Person Body，只启用本插件，然后进入单人或本地服务器：
+
+1. 进入地图后应看到一个与玩家同模型的 clientside prop，并跟随玩家动作。
+2. 控制台执行 `lua_run print(IsValid(FirstPersonBody:GetBody()))`，应返回 `true`。
+3. 查看 `lua_run print(FirstPersonBody:GetBody():GetModel())`，应与当前玩家模型一致。
+4. 控制台执行 `lua_run FirstPersonBody:ClearBody()`，下一帧 Body 应自动重建。
+5. 切换玩家模型，旧 Body 应被移除，新 Body 应使用新模型。
+6. 调整 `FirstPersonBody.Config.ForwardDistance` 或 `Enabled` 后，下一帧应体现修改。
+
+已知的预期现象（第一阶段按设计不处理）：
+
+- 第一人称下可能看到头部/颈部内部几何或手臂穿模，因为还没有 park 这些骨骼。
+- 第三人称、死亡、载具中 Body 仍可能被绘制，因为还没有状态抑制逻辑。
+- 没有 Body 阴影，也没有手部/viewmodel 兼容。
+
+这些都属于后续阶段，不应在 Phase 1 中当作回归问题修复。
