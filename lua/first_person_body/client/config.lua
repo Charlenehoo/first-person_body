@@ -4,6 +4,7 @@
 ---@field SideOffset number
 ---@field ViewForwardOffset number
 ---@field ViewUpOffset number
+---@field EyeAttachment string
 ---@field RenderBoundsMin Vector
 ---@field RenderBoundsMax Vector
 local Config = {}
@@ -24,6 +25,7 @@ function Config.new()
         -- while its bone matrices are placed independently of its entity origin.
         ViewForwardOffset = 40,
         ViewUpOffset = 24,
+        EyeAttachment = "eyes",
         RenderBoundsMin = Vector(-1024, -1024, -1024),
         RenderBoundsMax = Vector(1024, 1024, 1024),
     }, Config)
