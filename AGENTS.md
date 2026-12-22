@@ -8,3 +8,7 @@ GarrysMod 安装目录: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\Garr
 ## 提交规范
 
 conventional: 如 `chore(AGENTS): 添加了提交规范`
+
+## 测试规范
+
+不做纯 lua 环境的 mock 测试, 所有测试由用户在 GarrysMod runtime 中进行
