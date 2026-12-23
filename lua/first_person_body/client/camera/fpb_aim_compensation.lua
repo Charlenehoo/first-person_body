@@ -7,14 +7,25 @@ FpbAimCompensation.__index = FpbAimCompensation
 
 local TRACE_DISTANCE = 100000
 local MAX_PITCH_HARD_LIMIT = 89
-local DEFAULT_MAX_PITCH = 60
+local DEFAULT_MAX_PITCH_UP = 80
+local DEFAULT_MAX_PITCH_DOWN = 70
 
-local maxPitchConVar = GetConVar("fpb_max_pitch") or CreateClientConVar(
-    "fpb_max_pitch",
-    tostring(DEFAULT_MAX_PITCH),
+local maxPitchUpConVar = GetConVar("fpb_max_pitch_up") or CreateClientConVar(
+    "fpb_max_pitch_up",
+    tostring(DEFAULT_MAX_PITCH_UP),
     true,
     false,
-    "Maximum raw view pitch in degrees for First Person Body",
+    "Maximum upward raw view pitch in degrees for First Person Body",
+    0,
+    MAX_PITCH_HARD_LIMIT
+)
+
+local maxPitchDownConVar = GetConVar("fpb_max_pitch_down") or CreateClientConVar(
+    "fpb_max_pitch_down",
+    tostring(DEFAULT_MAX_PITCH_DOWN),
+    true,
+    false,
+    "Maximum downward raw view pitch in degrees for First Person Body",
     0,
     MAX_PITCH_HARD_LIMIT
 )
@@ -35,8 +46,14 @@ function FpbAimCompensation:Reset()
 end
 
 ---@return number
-function FpbAimCompensation:GetMaxPitch()
-    local value = maxPitchConVar and maxPitchConVar:GetFloat() or DEFAULT_MAX_PITCH
+function FpbAimCompensation:GetMaxPitchUp()
+    local value = maxPitchUpConVar and maxPitchUpConVar:GetFloat() or DEFAULT_MAX_PITCH_UP
+    return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
+end
+
+---@return number
+function FpbAimCompensation:GetMaxPitchDown()
+    local value = maxPitchDownConVar and maxPitchDownConVar:GetFloat() or DEFAULT_MAX_PITCH_DOWN
     return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
 end
 
@@ -58,9 +75,11 @@ function FpbAimCompensation:OnCreateMove(cmd)
     end
 
     local rawAngles = cmd:GetViewAngles()
-    local maxPitch = self:GetMaxPitch()
+    -- In Source/GMod angles negative pitch looks up and positive pitch looks down.
+    local maxPitchUp = self:GetMaxPitchUp()
+    local maxPitchDown = self:GetMaxPitchDown()
     local clampedRawAngles = Angle(
-        math.Clamp(math.NormalizeAngle(rawAngles.p), -maxPitch, maxPitch),
+        math.Clamp(math.NormalizeAngle(rawAngles.p), -maxPitchUp, maxPitchDown),
         rawAngles.y,
         rawAngles.r
     )
