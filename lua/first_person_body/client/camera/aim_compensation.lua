@@ -5,6 +5,18 @@ local AimCompensation = {}
 AimCompensation.__index = AimCompensation
 
 local TRACE_DISTANCE = 100000
+local MAX_PITCH_HARD_LIMIT = 89
+local DEFAULT_MAX_PITCH = 60
+
+local maxPitchConVar = GetConVar("fpb_max_pitch") or CreateClientConVar(
+    "fpb_max_pitch",
+    tostring(DEFAULT_MAX_PITCH),
+    true,
+    false,
+    "Maximum raw view pitch in degrees for First Person Body",
+    0,
+    MAX_PITCH_HARD_LIMIT
+)
 
 ---@return AimCompensation
 function AimCompensation.new()
@@ -17,6 +29,12 @@ end
 function AimCompensation:Reset()
     self._cameraAngles = nil
     self._lastAimAngles = nil
+end
+
+---@return number
+function AimCompensation:GetMaxPitch()
+    local value = maxPitchConVar and maxPitchConVar:GetFloat() or DEFAULT_MAX_PITCH
+    return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
 end
 
 ---@param fallback Angle
@@ -37,6 +55,12 @@ function AimCompensation:OnCreateMove(cmd)
     end
 
     local rawAngles = cmd:GetViewAngles()
+    local maxPitch = self:GetMaxPitch()
+    rawAngles = Angle(
+        math.Clamp(math.NormalizeAngle(rawAngles.p), -maxPitch, maxPitch),
+        rawAngles.y,
+        rawAngles.r
+    )
     if not self._cameraAngles or not self._lastAimAngles then
         self._cameraAngles = Angle(rawAngles)
         self._lastAimAngles = Angle(rawAngles)
