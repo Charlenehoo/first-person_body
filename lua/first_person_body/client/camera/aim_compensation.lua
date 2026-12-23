@@ -56,21 +56,21 @@ function AimCompensation:OnCreateMove(cmd)
 
     local rawAngles = cmd:GetViewAngles()
     local maxPitch = self:GetMaxPitch()
-    rawAngles = Angle(
+    local clampedRawAngles = Angle(
         math.Clamp(math.NormalizeAngle(rawAngles.p), -maxPitch, maxPitch),
         rawAngles.y,
         rawAngles.r
     )
     if not self._cameraAngles or not self._lastAimAngles then
-        self._cameraAngles = Angle(rawAngles)
-        self._lastAimAngles = Angle(rawAngles)
+        self._cameraAngles = Angle(clampedRawAngles)
+        self._lastAimAngles = Angle(clampedRawAngles)
     end
 
     local cameraAngles = self._cameraAngles
     cameraAngles.y = cameraAngles.y
-        + math.AngleDifference(rawAngles.y, self._lastAimAngles.y)
+        + math.AngleDifference(clampedRawAngles.y, self._lastAimAngles.y)
     cameraAngles.p = math.Clamp(
-        cameraAngles.p + math.AngleDifference(rawAngles.p, self._lastAimAngles.p),
+        cameraAngles.p + math.AngleDifference(clampedRawAngles.p, self._lastAimAngles.p),
         -89,
         89
     )
