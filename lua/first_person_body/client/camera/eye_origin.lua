@@ -5,6 +5,19 @@
 local EyeOrigin = {}
 EyeOrigin.__index = EyeOrigin
 
+local DEFAULT_FORWARD_OFFSET = 3
+local MAX_FORWARD_OFFSET = 16
+
+local forwardOffsetConVar = GetConVar("fpb_eye_origin_forward_offset") or CreateClientConVar(
+    "fpb_eye_origin_forward_offset",
+    tostring(DEFAULT_FORWARD_OFFSET),
+    true,
+    false,
+    "Forward offset in units from the eyes attachment along the camera angle",
+    0,
+    MAX_FORWARD_OFFSET
+)
+
 ---@param config CameraConfig
 ---@return EyeOrigin
 function EyeOrigin.new(config)
@@ -15,11 +28,17 @@ function EyeOrigin.new(config)
     }, EyeOrigin)
 end
 
+---@return number
+function EyeOrigin:GetForwardOffset()
+    return math.Clamp(forwardOffsetConVar:GetFloat(), 0, MAX_FORWARD_OFFSET)
+end
+
 --- Returns the current `eyes` attachment position. The attachment lookup is
 --- cached per player model so changing the playermodel refreshes it.
 ---@param ply Player
+---@param cameraAngles Angle
 ---@return Vector|nil
-function EyeOrigin:Get(ply)
+function EyeOrigin:Get(ply, cameraAngles)
     local model = ply:GetModel()
     if model ~= self._model then
         self._model = model
@@ -36,7 +55,15 @@ function EyeOrigin:Get(ply)
     if not attachmentId or attachmentId == 0 then return nil end
 
     local attachment = ply:GetAttachment(attachmentId)
-    return attachment and attachment.Pos or nil
+    if not attachment or not attachment.Pos then return nil end
+
+    local origin = Vector(attachment.Pos)
+    local forwardOffset = self:GetForwardOffset()
+    if forwardOffset ~= 0 and cameraAngles then
+        origin:Add(cameraAngles:Forward() * forwardOffset)
+    end
+
+    return origin
 end
 
 return EyeOrigin

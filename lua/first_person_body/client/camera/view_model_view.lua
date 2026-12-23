@@ -32,7 +32,7 @@ function ViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     local currentOldEyePos = oldEyePos
 
     if IsValid(ply) then
-        local eyeOrigin = self._eyeOrigin:Get(ply)
+        local eyeOrigin = self._eyeOrigin:Get(ply, eyeAng)
         if eyeOrigin then
             -- Apply the same camera shift to the old eye position so weapon
             -- sway/lag calculations keep their original relative offset.

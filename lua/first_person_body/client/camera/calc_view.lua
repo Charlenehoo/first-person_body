@@ -27,11 +27,6 @@ end
 ---@param zfar number
 ---@return CamData|nil
 function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
-    -- This is the MVP camera shift: instead of parking the head behind the
-    -- camera, move the camera to the eyes attachment.
-    local eyeOrigin = self._eyeOrigin:Get(ply)
-    local viewOrigin = eyeOrigin or origin
-
     local gamemode = gmod.GetGamemode()
     if not gamemode then return nil end
 
@@ -39,6 +34,13 @@ function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
     -- aim-corrected angles. Keep the camera on the independently tracked
     -- mouse angles so the crosshair direction does not feed back into itself.
     local cameraAngles = self._aimCompensation:GetCameraAngles(angles)
+
+    -- This is the MVP camera shift: instead of parking the head behind the
+    -- camera, move the camera to the eyes attachment (plus the configured
+    -- forward offset along the camera angle).
+    local eyeOrigin = self._eyeOrigin:Get(ply, cameraAngles)
+    local viewOrigin = eyeOrigin or origin
+
     return gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, znear, zfar)
 end
 
