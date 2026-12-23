@@ -14,6 +14,9 @@
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
+- **基础状态抑制**：`App:IsFirstPersonActive` 在禁用、死亡、观察者、布娃娃或第三人称时关闭
+  Body/Hands/相机/瞄准/FOV 同步；抑制时 Body 与 Hands 会被清理，并在同一帧的 RenderScene
+  阶段先设置 `NoDraw`。
 
 ## 模块结构
 

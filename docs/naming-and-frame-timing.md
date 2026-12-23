@@ -195,6 +195,26 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 
 该 debug 输出是逐帧 `print`，本身有不可忽略的开销；评估穿模/性能时应关闭它再测试。
 
+### 4.5 Body 状态抑制
+
+`App:IsFirstPersonActive(ply)` 是 Body/Hands/相机/瞄准共用的状态入口。以下任一条件成立时返回
+`false`：
+
+- `Config.Enabled == false`
+- 玩家无效或 `not ply:Alive()`
+- `ply:ShouldDrawLocalPlayer()` 为真（第三人称）
+- `ply:GetObserverMode()` 非 0（观察者）
+- `ply:GetRagdollEntity()` 仍是有效实体（布娃娃状态）
+
+抑制期间：
+
+- `Think` 中 `EnsureBody` / `EnsureHands` 清除对应 clientside prop
+- `RenderScene` 的 `SyncBody` / `SyncHands` 在先一步渲染中立即 `SetNoDraw(true)`，防止状态切换的
+  那一帧仍然绘制
+- `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
+- `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
+- `IsHandBone` 查询不受影响（它只依赖模型骨架）
+
 ## 5. 一句话总结
 
 `Fpb` 前缀表示“这是本项目定义的概念”；`FpbCameraOrigin`、`FpbViewState`、`FpbAimCompensation` 共同组成相机相关的显式数据层。相机原点/角度与射击原点/角度之间的差异是刻意设计；同一概念在多个模块中使用不同来源才是需要消除的问题。
