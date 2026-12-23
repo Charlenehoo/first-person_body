@@ -15,6 +15,7 @@ local HandsClass = include("first_person_body/client/hands/hands.lua")
 local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
 local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
 local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
+local FovSyncClass = include("first_person_body/client/camera/fov_sync.lua")
 
 ---@class FirstPersonBody
 ---@field Config FirstPersonBodyConfig
@@ -22,6 +23,7 @@ local ViewModelViewClass = include("first_person_body/client/camera/view_model_v
 ---@field private _hands Hands
 ---@field private _calcView CalcView
 ---@field private _viewModelView ViewModelView
+---@field private _fovSync FovSync
 local App = {}
 App.__index = App
 
@@ -36,6 +38,7 @@ function App.new()
         _hands = HandsClass.new(),
         _calcView = CalcViewClass.new(eyeOrigin),
         _viewModelView = ViewModelViewClass.new(eyeOrigin),
+        _fovSync = FovSyncClass.new(),
     }, App)
 end
 
@@ -137,6 +140,7 @@ function App:Shutdown()
     hook.Remove("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView")
     self._body:Clear()
     self._hands:Clear()
+    self._fovSync:Stop()
 
     if _G.FirstPersonBody == self then
         _G.FirstPersonBody = nil
@@ -145,6 +149,7 @@ end
 
 local app = App.new()
 _G.FirstPersonBody = app
+app._fovSync:Start()
 
 hook.Add("Think", HOOK_PREFIX .. "EnsureBody", function()
     app:EnsureBody()
