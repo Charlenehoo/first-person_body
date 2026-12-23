@@ -1,4 +1,5 @@
 local pending = false
+local pendingCompare = false
 
 local function FormatVector(vec)
     if not vec then return "nil" end
@@ -10,9 +11,37 @@ local function FormatAngle(ang)
     return string.format("(p=%.3f, y=%.3f, r=%.3f)", ang.p, ang.y, ang.r)
 end
 
+local function FormatDistance(vecA, vecB)
+    if not vecA or not vecB then return "nil" end
+    return string.format("%.3f", vecA:Distance(vecB))
+end
+
+local function FormatMaxAngleDelta(angA, angB)
+    if not angA or not angB then return "nil" end
+
+    local function normalizeDelta(delta)
+        delta = (delta + 180) % 360 - 180
+        return math.abs(delta)
+    end
+
+    return string.format(
+        "%.3f",
+        math.max(
+            normalizeDelta(angA.p - angB.p),
+            normalizeDelta(angA.y - angB.y),
+            normalizeDelta(angA.r - angB.r)
+        )
+    )
+end
+
 concommand.Add("fpb_debug_hand_bones", function()
     pending = true
     print("[FPB][debug] hand bone dump queued; it will print on the next PostDrawPlayerHands call")
+end)
+
+concommand.Add("fpb_debug_hands_compare", function()
+    pendingCompare = true
+    print("[FPB][debug] GetHands comparison queued; it will print on the next PostDrawPlayerHands call")
 end)
 
 hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands, vm, ply, wep, flags)
@@ -51,6 +80,75 @@ hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands
             playerBone ~= nil and tostring(playerBone) or "nil",
             FormatVector(playerPos),
             FormatAngle(playerAng)
+        ))
+    end
+end)
+
+hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandsCompare", function(hookHands, vm, ply, wep, flags)
+    if not pendingCompare then return end
+    if not IsValid(hookHands) or not IsValid(ply) then return end
+
+    pendingCompare = false
+
+    local apiHands = ply:GetHands()
+    if not IsValid(apiHands) then
+        print("[FPB][HandsCompare] hookHands valid, but Player:GetHands() returned an invalid entity")
+        return
+    end
+
+    hookHands:SetupBones()
+    if apiHands ~= hookHands then
+        apiHands:SetupBones()
+    end
+
+    local hookModel, apiModel = hookHands:GetModel(), apiHands:GetModel()
+    local sameEntity = apiHands == hookHands
+
+    print(string.format(
+        "[FPB][HandsCompare] sameEntity=%s sameEntIndex=%s sameCreationID=%s hookEntIndex=%d apiEntIndex=%d hookCreationID=%s apiCreationID=%s hookModel=%s apiModel=%s sameModel=%s",
+        tostring(sameEntity),
+        tostring(hookHands:EntIndex() == apiHands:EntIndex()),
+        tostring(hookHands:GetCreationID() == apiHands:GetCreationID()),
+        hookHands:EntIndex(),
+        apiHands:EntIndex(),
+        tostring(hookHands:GetCreationID()),
+        tostring(apiHands:GetCreationID()),
+        hookModel,
+        apiModel,
+        tostring(hookModel == apiModel)
+    ))
+
+    local boneCount = hookHands:GetBoneCount()
+    local apiBoneCount = apiHands:GetBoneCount()
+    print(string.format(
+        "[FPB][HandsCompare] hookBoneCount=%d apiBoneCount=%d sameBoneCount=%s",
+        boneCount,
+        apiBoneCount,
+        tostring(boneCount == apiBoneCount)
+    ))
+
+    for i = 0, boneCount - 1 do
+        local name = hookHands:GetBoneName(i)
+        local hookPos, hookAng = hookHands:GetBonePosition(i)
+        local apiBone = apiHands:LookupBone(name)
+        local apiPos, apiAng
+
+        if apiBone then
+            apiPos, apiAng = apiHands:GetBonePosition(apiBone)
+        end
+
+        print(string.format(
+            "[FPB][HandsCompareBone] name=%s hookBoneId=%d apiBoneId=%s sameBoneId=%s hookPos=%s apiPos=%s posDistance=%s hookAng=%s apiAng=%s angleMaxDelta=%s",
+            name,
+            i,
+            apiBone ~= nil and tostring(apiBone) or "nil",
+            tostring(apiBone == i),
+            FormatVector(hookPos),
+            FormatVector(apiPos),
+            FormatDistance(hookPos, apiPos),
+            FormatAngle(hookAng),
+            FormatAngle(apiAng),
+            FormatMaxAngleDelta(hookAng, apiAng)
         ))
     end
 end)
