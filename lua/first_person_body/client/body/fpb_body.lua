@@ -48,13 +48,18 @@ function FpbBody.new(config, handBoneSet)
     }, FpbBody)
 end
 
+--- Hides the hand/arm vertices on the Body by applying NaN scale. Unlike zero
+--- scale (which pinches vertices), NaN scale makes the vertices disappear.
 ---@param body Entity
-function FpbBody:_ShrinkHandBones(body)
+function FpbBody:_HideHandBones(body)
     local handBones = self._handBoneSet:GetBoneSet(body)
     if not handBones then return end
 
+    local nan = 0 / 0
+    local nanVec = Vector(nan, nan, nan)
+
     for bone in pairs(handBones) do
-        body:ManipulateBoneScale(bone, Vector(0, 0, 0))
+        body:ManipulateBoneScale(bone, nanVec)
     end
 end
 
@@ -134,7 +139,7 @@ function FpbBody:_Create(ply, model)
     -- Hide the arm/hand subtree before attaching the synchronization callback;
     -- those bones are then skipped by the per-frame sync loop.
     body:SetupBones()
-    self:_ShrinkHandBones(body)
+    self:_HideHandBones(body)
     body:SetupBones()
     self._callbackId = body:AddCallback("BuildBonePositions", function(ent, boneCount)
         self:_BuildBonePositions(ent, boneCount)
