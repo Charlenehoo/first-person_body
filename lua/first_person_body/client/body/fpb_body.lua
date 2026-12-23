@@ -4,76 +4,23 @@
 ---@field _model string|nil
 ---@field _callbackId integer|nil
 ---@field _parkPosition Vector|nil
+---@field _handBoneSet FpbHandBoneSet
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
 local PARK_DISTANCE = 32
 
--- Arm/hand bones parked on the FpbBody. Head, neck and hair are intentionally not
--- included: they stay visible because the camera is moved to the eyes attachment.
-local HAND_BONE_NAMES = {
-    "ValveBiped.Bip01_R_Trapezius", "ValveBiped.Bip01_R_Bicep", "ValveBiped.Bip01_R_Shoulder",
-    "ValveBiped.Bip01_R_Elbow", "ValveBiped.Bip01_R_Wrist", "ValveBiped.Bip01_R_Ulna",
-    "ValveBiped.Bip01_L_Trapezius", "ValveBiped.Bip01_L_Bicep", "ValveBiped.Bip01_L_Shoulder",
-    "ValveBiped.Bip01_L_Elbow", "ValveBiped.Bip01_L_Wrist", "ValveBiped.Bip01_L_Ulna",
-    "ValveBiped.Bip01_L_Clavicle", "ValveBiped.Bip01_R_Clavicle", "ValveBiped.Bip01_R_UpperArm",
-    "ValveBiped.Bip01_R_Forearm", "ValveBiped.Bip01_R_Hand", "ValveBiped.Bip01_L_UpperArm",
-    "ValveBiped.Bip01_L_Forearm", "ValveBiped.Bip01_L_Hand", "ValveBiped.Bip01_L_Finger4",
-    "ValveBiped.Bip01_L_Finger41", "ValveBiped.Bip01_L_Finger42", "ValveBiped.Bip01_L_Finger3",
-    "ValveBiped.Bip01_L_Finger31", "ValveBiped.Bip01_L_Finger32", "ValveBiped.Bip01_L_Finger2",
-    "ValveBiped.Bip01_L_Finger21", "ValveBiped.Bip01_L_Finger22", "ValveBiped.Bip01_L_Finger1",
-    "ValveBiped.Bip01_L_Finger11", "ValveBiped.Bip01_L_Finger12", "ValveBiped.Bip01_L_Finger0",
-    "ValveBiped.Bip01_L_Finger01", "ValveBiped.Bip01_L_Finger02", "ValveBiped.Bip01_R_Finger4",
-    "ValveBiped.Bip01_R_Finger41", "ValveBiped.Bip01_R_Finger42", "ValveBiped.Bip01_R_Finger3",
-    "ValveBiped.Bip01_R_Finger31", "ValveBiped.Bip01_R_Finger32", "ValveBiped.Bip01_R_Finger2",
-    "ValveBiped.Bip01_R_Finger21", "ValveBiped.Bip01_R_Finger22", "ValveBiped.Bip01_R_Finger1",
-    "ValveBiped.Bip01_R_Finger11", "ValveBiped.Bip01_R_Finger12", "ValveBiped.Bip01_R_Finger0",
-    "ValveBiped.Bip01_R_Finger01", "ValveBiped.Bip01_R_Finger02",
-}
-
-local handBoneSetCache = {}
-
----@param body Entity
----@return table<integer, boolean>
-local function GetHandBoneSet(body)
-    local model = body:GetModel()
-    local set = handBoneSetCache[model]
-    if set then return set end
-
-    set = {}
-
-    local function addWithChildren(bone)
-        if set[bone] then return end
-        set[bone] = true
-
-        local children = body:GetChildBones(bone)
-        if children then
-            for _, child in ipairs(children) do
-                addWithChildren(child)
-            end
-        end
-    end
-
-    for _, name in ipairs(HAND_BONE_NAMES) do
-        local bone = body:LookupBone(name)
-        if bone then
-            addWithChildren(bone)
-        end
-    end
-
-    handBoneSetCache[model] = set
-    return set
-end
-
 ---@param config FpbBodyConfig
+---@param handBoneSet FpbHandBoneSet
 ---@return FpbBody
-function FpbBody.new(config)
+function FpbBody.new(config, handBoneSet)
     return setmetatable({
         _config = config,
         _entity = nil,
         _model = nil,
         _callbackId = nil,
         _parkPosition = nil,
+        _handBoneSet = handBoneSet,
     }, FpbBody)
 end
 
@@ -95,7 +42,7 @@ function FpbBody:_BuildBonePositions(body, boneCount)
         eyeAngles.p = 0
         hidePosition = ply:GetPos() + ply:GetViewOffset() - eyeAngles:Forward() * PARK_DISTANCE
     end
-    local handBones = GetHandBoneSet(body)
+    local handBones = self._handBoneSet:GetBoneSet(body)
 
     local playerBoneCount = ply:GetBoneCount()
     local count = math.min(boneCount, playerBoneCount)
@@ -105,7 +52,7 @@ function FpbBody:_BuildBonePositions(body, boneCount)
         local playerMatrix = ply:GetBoneMatrix(i)
 
         if bodyMatrix and playerMatrix then
-            if handBones[i] then
+            if handBones and handBones[i] then
                 bodyMatrix:SetTranslation(hidePosition)
             else
                 bodyMatrix:SetTranslation(playerMatrix:GetTranslation())
