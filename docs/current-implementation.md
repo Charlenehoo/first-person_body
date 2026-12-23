@@ -7,7 +7,7 @@
 
 ## MVP 结论
 
-- **用移动相机代替移动头**：Body 上的手臂/手骨通过缩放到 0 隐藏；头、颈、hair 保持可见，不做
+- **用移动相机代替移动头**：Body 上的手臂/手骨通过 NaN bone scale 隐藏；头、颈、hair 保持可见，不做
   `Body_NoDraw` 姿势混合。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，
   解决头遮挡相机和穿模问题。手臂/手骨边界由 `body/fpb_hand_bones.lua` 的 SSOT 定义，
   隐藏逻辑与公共 `IsHandBone` API 共用同一份定义。
@@ -52,7 +52,7 @@ lua/
   [手骨边界 SSOT](hand-bone-ssot.md) 中定义的根骨名及其子树按模型缓存。
 - 骨骼同步循环保留 `body:GetBoneMatrix(i)` 作为 Body 可写骨骼矩阵和有效性检查；
   Player 侧改用 Body 实例复用的 `VMatrix` + `Entity:CopyBoneMatrix`，避免每帧为 Player
-  再分配一份 `VMatrix`。手骨在创建时把 scale 置 0，并从每帧同步索引列表中排除。
+  再分配一份 `VMatrix`。手骨在创建时把 scale 置为 NaN（隐藏顶点），并从每帧同步索引列表中排除。
 - 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera
