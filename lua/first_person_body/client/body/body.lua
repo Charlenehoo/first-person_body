@@ -6,6 +6,62 @@
 local Body = {}
 Body.__index = Body
 
+-- Arm/hand bones parked on the Body. Head, neck and hair are intentionally not
+-- included: they stay visible because the camera is moved to the eyes attachment.
+local HAND_BONE_NAMES = {
+    "ValveBiped.Bip01_R_Trapezius", "ValveBiped.Bip01_R_Bicep", "ValveBiped.Bip01_R_Shoulder",
+    "ValveBiped.Bip01_R_Elbow", "ValveBiped.Bip01_R_Wrist", "ValveBiped.Bip01_R_Ulna",
+    "ValveBiped.Bip01_L_Trapezius", "ValveBiped.Bip01_L_Bicep", "ValveBiped.Bip01_L_Shoulder",
+    "ValveBiped.Bip01_L_Elbow", "ValveBiped.Bip01_L_Wrist", "ValveBiped.Bip01_L_Ulna",
+    "ValveBiped.Bip01_L_Clavicle", "ValveBiped.Bip01_R_Clavicle", "ValveBiped.Bip01_R_UpperArm",
+    "ValveBiped.Bip01_R_Forearm", "ValveBiped.Bip01_R_Hand", "ValveBiped.Bip01_L_UpperArm",
+    "ValveBiped.Bip01_L_Forearm", "ValveBiped.Bip01_L_Hand", "ValveBiped.Bip01_L_Finger4",
+    "ValveBiped.Bip01_L_Finger41", "ValveBiped.Bip01_L_Finger42", "ValveBiped.Bip01_L_Finger3",
+    "ValveBiped.Bip01_L_Finger31", "ValveBiped.Bip01_L_Finger32", "ValveBiped.Bip01_L_Finger2",
+    "ValveBiped.Bip01_L_Finger21", "ValveBiped.Bip01_L_Finger22", "ValveBiped.Bip01_L_Finger1",
+    "ValveBiped.Bip01_L_Finger11", "ValveBiped.Bip01_L_Finger12", "ValveBiped.Bip01_L_Finger0",
+    "ValveBiped.Bip01_L_Finger01", "ValveBiped.Bip01_L_Finger02", "ValveBiped.Bip01_R_Finger4",
+    "ValveBiped.Bip01_R_Finger41", "ValveBiped.Bip01_R_Finger42", "ValveBiped.Bip01_R_Finger3",
+    "ValveBiped.Bip01_R_Finger31", "ValveBiped.Bip01_R_Finger32", "ValveBiped.Bip01_R_Finger2",
+    "ValveBiped.Bip01_R_Finger21", "ValveBiped.Bip01_R_Finger22", "ValveBiped.Bip01_R_Finger1",
+    "ValveBiped.Bip01_R_Finger11", "ValveBiped.Bip01_R_Finger12", "ValveBiped.Bip01_R_Finger0",
+    "ValveBiped.Bip01_R_Finger01", "ValveBiped.Bip01_R_Finger02",
+}
+
+local handBoneSetCache = {}
+
+---@param body Entity
+---@return table<integer, boolean>
+local function GetHandBoneSet(body)
+    local model = body:GetModel()
+    local set = handBoneSetCache[model]
+    if set then return set end
+
+    set = {}
+
+    local function addWithChildren(bone)
+        if set[bone] then return end
+        set[bone] = true
+
+        local children = body:GetChildBones(bone)
+        if children then
+            for _, child in ipairs(children) do
+                addWithChildren(child)
+            end
+        end
+    end
+
+    for _, name in ipairs(HAND_BONE_NAMES) do
+        local bone = body:LookupBone(name)
+        if bone then
+            addWithChildren(bone)
+        end
+    end
+
+    handBoneSetCache[model] = set
+    return set
+end
+
 ---@param config BodyConfig
 ---@return Body
 function Body.new(config)
@@ -29,6 +85,15 @@ function Body:_BuildBonePositions(body, boneCount)
 
     ply:SetupBones()
 
+    local eyeAngles = ply:EyeAngles()
+    eyeAngles.p = 0
+    local eyeForward = eyeAngles:Forward()
+
+    -- Same hide point formula as the reference First Person Body:
+    -- player position + view offset - horizontal eye forward * 32.
+    local hidePosition = ply:GetPos() + ply:GetViewOffset() - eyeForward * 32
+    local handBones = GetHandBoneSet(body)
+
     local playerBoneCount = ply:GetBoneCount()
     local count = math.min(boneCount, playerBoneCount)
 
@@ -37,8 +102,12 @@ function Body:_BuildBonePositions(body, boneCount)
         local playerMatrix = ply:GetBoneMatrix(i)
 
         if bodyMatrix and playerMatrix then
-            bodyMatrix:SetTranslation(playerMatrix:GetTranslation())
-            bodyMatrix:SetAngles(playerMatrix:GetAngles())
+            if handBones[i] then
+                bodyMatrix:SetTranslation(hidePosition)
+            else
+                bodyMatrix:SetTranslation(playerMatrix:GetTranslation())
+                bodyMatrix:SetAngles(playerMatrix:GetAngles())
+            end
             body:SetBoneMatrix(i, bodyMatrix)
         end
     end

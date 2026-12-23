@@ -11,6 +11,7 @@ end
 
 local ConfigClass = include("first_person_body/client/config.lua")
 local BodyClass = include("first_person_body/client/body/body.lua")
+local HandsClass = include("first_person_body/client/hands/hands.lua")
 local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
 local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
 local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
@@ -18,6 +19,7 @@ local ViewModelViewClass = include("first_person_body/client/camera/view_model_v
 ---@class FirstPersonBody
 ---@field Config FirstPersonBodyConfig
 ---@field private _body Body
+---@field private _hands Hands
 ---@field private _calcView CalcView
 ---@field private _viewModelView ViewModelView
 local App = {}
@@ -31,6 +33,7 @@ function App.new()
     return setmetatable({
         Config = config,
         _body = BodyClass.new(config.Body),
+        _hands = HandsClass.new(),
         _calcView = CalcViewClass.new(eyeOrigin),
         _viewModelView = ViewModelViewClass.new(eyeOrigin),
     }, App)
@@ -41,8 +44,17 @@ function App:GetBody()
     return self._body:Get()
 end
 
+---@return Entity|nil
+function App:GetHands()
+    return self._hands:Get()
+end
+
 function App:ClearBody()
     self._body:Clear()
+end
+
+function App:ClearHands()
+    self._hands:Clear()
 end
 
 function App:EnsureBody()
@@ -60,11 +72,35 @@ function App:EnsureBody()
     self._body:Ensure(ply)
 end
 
+function App:EnsureHands()
+    if not self.Config.Enabled then
+        self._hands:Clear()
+        return
+    end
+
+    local ply = LocalPlayer()
+    if not IsValid(ply) then
+        self._hands:Clear()
+        return
+    end
+
+    self._hands:Ensure(ply)
+end
+
 ---@param origin Vector
 ---@param angles Angle
 function App:SyncBody(origin, angles)
     if not self.Config.Enabled then return end
     self._body:SetTransform(origin, angles.y)
+end
+
+function App:SyncHands()
+    if not self.Config.Enabled then return end
+
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return end
+
+    self._hands:SetTransformFromSource(ply)
 end
 
 ---@param ply Player
@@ -94,10 +130,13 @@ end
 
 function App:Shutdown()
     hook.Remove("Think", HOOK_PREFIX .. "EnsureBody")
+    hook.Remove("Think", HOOK_PREFIX .. "EnsureHands")
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncBody")
+    hook.Remove("RenderScene", HOOK_PREFIX .. "SyncHands")
     hook.Remove("CalcView", HOOK_PREFIX .. "CalcView")
     hook.Remove("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView")
     self._body:Clear()
+    self._hands:Clear()
 
     if _G.FirstPersonBody == self then
         _G.FirstPersonBody = nil
@@ -111,8 +150,16 @@ hook.Add("Think", HOOK_PREFIX .. "EnsureBody", function()
     app:EnsureBody()
 end)
 
+hook.Add("Think", HOOK_PREFIX .. "EnsureHands", function()
+    app:EnsureHands()
+end)
+
 hook.Add("RenderScene", HOOK_PREFIX .. "SyncBody", function(origin, angles)
     app:SyncBody(origin, angles)
+end)
+
+hook.Add("RenderScene", HOOK_PREFIX .. "SyncHands", function()
+    app:SyncHands()
 end)
 
 hook.Add("CalcView", HOOK_PREFIX .. "CalcView", function(ply, origin, angles, fov, znear, zfar)
