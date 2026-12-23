@@ -11,6 +11,7 @@
 - 模块按职责拆分，`lua/autorun/client/` 只保留启动入口。
 - 仅在 LocalPlayer 模型变化时重建 Body。
 - 测试时停用原 First Person Body，新插件作为替代品。
+- 当前实验分支假设：Body 与 Player 始终同模型，同一骨骼索引就是同一骨骼，直接按索引复制，不做骨名映射与缓存。
 
 ## 关键逻辑与非关键逻辑
 
@@ -21,8 +22,7 @@
 - 调用一次 `SetupBones()` 让 clientside prop 的骨骼数量可用，再挂载 `BuildBonePositions` 回调。
 - 在 `BuildBonePositions` 中：
   - 调用 `ply:SetupBones()` 刷新玩家骨骼矩阵；
-  - 按骨名把 Body 骨骼索引映射到 Player 骨骼索引并缓存；
-  - 把玩家每根对应骨骼的平移与角度复制到 Body；
+  - 因为 Body 与 Player 同模型，直接按相同骨骼索引把玩家骨骼的平移与角度复制到 Body；
   - 通过 `SetBoneMatrix` 写回 Body。
 - 模型变化时销毁旧 Body 并重新创建。
 - 在 `RenderScene` 中更新 Body 实体位置和朝向。
@@ -50,8 +50,7 @@ lua/
   first_person_body/client/
     config.lua                     -- App 组合配置；拆分为 BodyConfig / CameraConfig
     body/
-      body.lua                     -- Body 创建、查找、更新变换、模型变化重建、清理
-      bones.lua                    -- 骨名映射缓存与 BuildBonePositions 骨骼同步
+      body.lua                     -- Body 创建、查找、更新变换、模型变化重建、清理与自身骨骼同步
     camera/
       eye_origin.lua               -- eyes 附件位置查询与按模型缓存
       calc_view.lua                -- CalcView：移动相机 + Facepunch 视图调用链
@@ -61,8 +60,7 @@ lua/
 各模块通过 `include` 返回一个 class 表，实例由 metatable + `__index` 实现：
 
 - `FirstPersonBodyConfig.new()` → `FirstPersonBodyConfig`
-- `Bones.new()` → `Bones`
-- `Body.new(config.Body, bones)` → `Body`
+- `Body.new(config.Body)` → `Body`
 - `EyeOrigin.new(config.Camera)` → `EyeOrigin`
 - `CalcView.new(eyeOrigin)` → `CalcView`
 - `ViewModelView.new(eyeOrigin)` → `ViewModelView`
@@ -73,9 +71,9 @@ lua/
 
 - `body/` 只负责 Body 的增删改查与骨架同步，不引用 Camera、CalcView 或 RenderScene。
   - `Body:Ensure` / `Body:Get` / `Body:Clear` 负责实体生命周期。
-  - `Bones` 负责骨名映射与 `BuildBonePositions` 回调。
+  - `Body` 自己持有 `BuildBonePositions` 回调，并按相同骨骼索引同步姿势。
   - `Body:SetTransform(origin, yaw)` 只接受外部传入的变换，不关心它来自哪里。
-- `camera/` 只负责 `CalcView` / `CalcViewModelView` 与眼睛附件原点查询，不引用 Body 或 Bones。
+- `camera/` 只负责 `CalcView` / `CalcViewModelView` 与眼睛附件原点查询，不引用 Body。
 - 启动入口的 `FirstPersonBody` 类是唯一的组合层：
   - 它在 `Think` 中调用 `Body:Ensure`。
   - 它在 `RenderScene` 中把场景原点与 yaw 交给 `Body:SetTransform`。
