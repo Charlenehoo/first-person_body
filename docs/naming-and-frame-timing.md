@@ -1,0 +1,167 @@
+# Fpb 命名约定与每帧数据时序
+
+日期：2026-12-23
+
+本文记录重构后的命名约定、SSOT 边界，以及各 hook 在单帧内的数据读取/写入时机。
+
+## 1. 命名约定
+
+### 1.1 我们自己的概念统一使用 `Fpb` 前缀
+
+引擎原生名称保持不变，例如 `EyePos`、`EyeAngles`、`CalcView`、`CalcViewModelView`、`GetHands`、`GetBoneMatrix`。由本项目创建的概念统一使用 `Fpb` 前缀：
+
+| 旧名称 | 当前名称 | 说明 |
+|---|---|---|
+| `EyeOrigin` | `FpbCameraOrigin` | 相机原点：`eyes` 附件位置 + 沿相机 forward 的 offset |
+| `ViewState` | `FpbViewState` | 最终 `GM:CalcView` 返回的 origin / angles / fov 快照 |
+| `AimCompensation` | `FpbAimCompensation` | CreateMove 中的相机角度、aim 补偿与 raw pitch clamp |
+| `CalcView` | `FpbCalcView` | `CalcView` hook 的组合逻辑 |
+| `ViewModelView` | `FpbViewModelView` | `CalcViewModelView` hook 的组合逻辑 |
+| `FovSync` | `FpbFovSync` | `viewmodel_fov` 与 `fov_desired` 同步 |
+| `Body` | `FpbBody` | Body ClientProp 生命周期、park、骨骼同步 |
+| `Hands` | `FpbHands` | 独立 Hands ClientProp 生命周期与同步 |
+| `FirstPersonBodyConfig` | `FpbConfig` | 组合配置 |
+| `BodyConfig` | `FpbBodyConfig` | Body 子配置 |
+| `CameraConfig` | `FpbCameraConfig` | Camera 子配置 |
+
+文件同样使用 `fpb_` 前缀：
+
+```text
+client/fpb_config.lua
+client/body/fpb_body.lua
+client/hands/fpb_hands.lua
+client/camera/fpb_camera_origin.lua
+client/camera/fpb_aim_compensation.lua
+client/camera/fpb_calc_view.lua
+client/camera/fpb_view_model_view.lua
+client/camera/fpb_fov_sync.lua
+client/camera/fpb_view_state.lua
+```
+
+`FpbCameraOrigin` 不再叫 `EyeOrigin`，因为它的语义不是玩家实体的 `EyePos()`，而是：
+
+```text
+eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
+```
+
+公共入口和 convar 继续使用已有前缀：
+
+- 全局 API：`FirstPersonBody`
+- hook ID：`FirstPersonBody.*`
+- convar：`fpb_max_pitch`
+- convar：`fpb_eye_origin_forward_offset`
+
+### 1.2 刻意保留的差异
+
+以下不一致是有意设计，不应合并成一个值：
+
+- 相机原点（`FpbCameraOrigin` / `FpbViewState.origin`）≠ 射击原点（`ply:EyePos()`）
+- 相机角度（`FpbAimCompensation` 的 `_cameraAngles`）≠ 写入 `cmd` 的 aim 角度（`aimAngles`）
+- `_lastAimAngles` 保存上一帧 aim 角度，用于计算鼠标增量
+- raw view pitch 被 `fpb_max_pitch` 限制，但 aim 角度不套用这个限制
+- `viewmodel_fov` 强制同步到 `fov_desired`，但两套 FOV 原本是不同引擎概念
+- Body 骨架来自玩家骨骼，Hands 骨架来自 `Player:GetHands()`
+
+## 2. 当前 SSOT
+
+| 概念 | 唯一来源 |
+|---|---|
+| 相机角度状态 | `FpbAimCompensation._cameraAngles` |
+| 相机原点 | `FpbCameraOrigin:Get(ply, cameraAngles)` |
+| 最终 CalcView 姿态 | `FpbViewState`（由 `FpbCalcView` 在 `GM:CalcView` 返回后写入） |
+| 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |
+| 射击角度 | CreateMove 内由相机射线命中点推导出的 `aimAngles`，写入 `cmd:SetViewAngles` |
+| Body 姿势 | `ply` 的同索引骨骼矩阵 |
+| Body 的 arm/hand park 位置 | `RenderScene` 传入的最终 `origin` 与 `angles`：`origin - angles:Forward() * 32` |
+| Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
+| FOV 一致性 | `FpbFovSync` |
+
+## 3. 每帧数据时序
+
+### 3.1 顺序总览
+
+```text
+客户端 Think / 帧逻辑
+  └─ FpbBody:Ensure / FpbHands:Ensure（创建 ClientProp，挂 BuildBonePositions 回调）
+
+CreateMove（输入/预测阶段）
+  └─ FpbAimCompensation:OnCreateMove(cmd)
+       ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 fpb_max_pitch
+       ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
+       ├─ 用 ply:EyePos() 和射线命中点计算 aimAngles
+       ├─ cmd:SetViewAngles(aimAngles)
+       └─ 更新 _cameraAngles / _lastAimAngles
+
+View setup（渲染前，早于 Render Hook Order）
+  ├─ GM:CalcView（由 FpbCalcView 包装）
+  │    ├─ 读 _cameraAngles
+  │    ├─ FpbCameraOrigin:Get(ply, cameraAngles) 得到相机原点
+  │    ├─ 调用当前 gamemode 的 GM:CalcView（内部可再调 weapon/player/drive 等）
+  │    └─ 将最终 view.origin / view.angles / view.fov 写入 FpbViewState
+  └─ GM:CalcViewModelView（由 FpbViewModelView 包装）
+       ├─ 读 FpbViewState 当前帧最终 origin
+       ├─ 用同一 origin 修正 eyePos/oldEyePos
+       └─ 调用当前 gamemode 的 GM:CalcViewModelView
+
+Render Hook Order（主渲染）
+  ├─ GM:RenderScene                         ← 我们在 App:SyncBody/SyncHands 中处理 Body/Hands 变换
+  ├─ GM:PreDrawSkyBox / DrawWorld / ...
+  ├─ GM:PreDrawViewModels
+  ├─ PreDrawViewModel / 原生 viewmodel 绘制 / PostDrawViewModel
+  ├─ PreDrawPlayerHands / 原生 hands 绘制 / PostDrawPlayerHands
+  ├─ RenderScreenspaceEffects
+  ├─ HUD / PostRender
+
+下一帧 CreateMove
+  └─ 读取上一帧 CalcView 留下的 FpbViewState
+```
+
+`GM:CalcView` 和 `GM:CalcViewModelView` 不在 GMod 的 Render Hook Order 表中，它们发生在视图设置阶段，早于 `GM:RenderScene`。GMod 的 Render Hook Order 表顺序是：`RenderScene` → 天空盒/世界 → `PreDrawViewModels` → viewmodel 相关 hooks → 手部 hooks → 屏幕空间效果/HUD/`PostRender`。
+
+### 3.2 各数据对象的读写时机
+
+| 时机 | 读取 | 写入 |
+|---|---|---|
+| `CreateMove` | 上一帧 `FpbViewState`、`cmd:GetViewAngles()`、`ply:EyePos()` | `_cameraAngles`、`_lastAimAngles`、`cmd` aim 角度 |
+| `GM:CalcView` | `_cameraAngles`、`FpbCameraOrigin`、引擎原始 `origin` | 当前帧 `FpbViewState` |
+| `GM:CalcViewModelView` | 当前帧 `FpbViewState.origin`、引擎 `eyePos/oldEyePos` | viewmodel 位置返回值（交给 GM 链） |
+| `GM:RenderScene` | `origin/angles`（实际渲染视图）、`Player:GetHands()` | Body entity transform、Body park 位置、Hands entity transform |
+| DrawWorld / BuildBonePositions | player 骨骼、`Player:GetHands()` 骨骼 | Body/Hands ClientProp 的骨骼矩阵 |
+| 下一帧 `CreateMove` | 上一个 `GM:CalcView` 写入的 `FpbViewState` | 下一轮 aim 计算 |
+
+## 4. 检查后的时序结论与风险
+
+### 4.1 当前正确的部分
+
+- `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
+- `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
+- `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform / park 位置在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
+- `Body` 的 park 位置现在来自 `RenderScene` 传入的最终 `origin/angles`，不再使用旧的 `ply:GetPos() + ply:GetViewOffset()` 眼位公式。
+
+### 4.2 仍需要注意的时序点
+
+1. **`RenderScene` 可以被多次调用**
+
+   GMod 文档说明渲染 hooks 可能因 render target、反射、`render.RenderView` 等被调用多次。`GM:RenderScene` 位于 Render Hook Order 最上方，因此不能假设它只对应主视图。
+
+   当前 `FpbViewState` **只在 `FpbCalcView` 中写入**，不再在 `RenderScene` 中更新，避免 render.RenderView 的额外视图污染下一帧 CreateMove 的相机快照。
+
+   但 `App:SyncBody` / `App:SyncHands` 仍在 `RenderScene` 中执行。若其他渲染流程在主场景绘制前调用 `render.RenderView`，Body/Hands 的 transform 可能被额外视图的 origin/angles 覆盖。这是现有代码仍存在的时序风险，后续如果要支持 render target / 镜子 / 监视器应增加“主视图判定”或把 `SyncBody` 从 `RenderScene` 移到只针对主视图的阶段。
+
+2. **Hands 的取姿势早于原生 hands 绘制**
+
+   `FpbHands` 是 DrawWorld 阶段的 ClientProp，`BuildBonePositions` 会在世界绘制期间执行；原生 viewmodel hands 则在后面的 `PreDrawViewModel` / `PreDrawPlayerHands` 阶段绘制。
+
+   当前 `FpbHands:_BuildBonePositions` 会显式调用源 `Player:GetHands():SetupBones()`，因此在世界绘制阶段强制读取源 hands 的骨骼，而不是等待原生 viewmodel draw。这个时序已通过运行时测试，但它不是“读取同一帧最终 viewmodel draw 后的骨骼”，快速动画下仍可能出现一帧差异。
+
+3. **`render.RenderView` 可能触发额外渲染 hooks**
+
+   如需支持其他插件在渲染期间调用 `render.RenderView`，必须确认 `GM:CalcView` 是否仍只在主视图调用。若额外视图也调用 CalcView，`FpbViewState` 可能被覆盖，因此未来可以增加 main-view guard（例如通过 current render target 或显式的主视图标记）。
+
+4. **Think 与 CreateMove 不保证同一 tick 内只调用一次**
+
+   `Think` / `CreateMove` 的调用次数由客户端帧循环决定。`FpbBody:Ensure` 与 `FpbHands:Ensure` 都是幂等检查；CreateMove 会更新角度状态，不依赖 CreateMove 在 Think 之后立即执行。当前实现没有在 CreateMove 中创建/销毁实体。
+
+## 5. 一句话总结
+
+`Fpb` 前缀表示“这是本项目定义的概念”；`FpbCameraOrigin`、`FpbViewState`、`FpbAimCompensation` 共同组成相机相关的显式数据层。相机原点/角度与射击原点/角度之间的差异是刻意设计；同一概念在多个模块中使用不同来源才是需要消除的问题。
