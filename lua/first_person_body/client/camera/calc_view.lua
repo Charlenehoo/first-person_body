@@ -1,14 +1,17 @@
 -- Camera submodule: owns CalcView behavior and knows nothing about Body.
 ---@class CalcView
 ---@field private _eyeOrigin EyeOrigin
+---@field private _aimCompensation AimCompensation
 local CalcView = {}
 CalcView.__index = CalcView
 
 ---@param eyeOrigin EyeOrigin
+---@param aimCompensation AimCompensation
 ---@return CalcView
-function CalcView.new(eyeOrigin)
+function CalcView.new(eyeOrigin, aimCompensation)
     return setmetatable({
         _eyeOrigin = eyeOrigin,
+        _aimCompensation = aimCompensation,
     }, CalcView)
 end
 
@@ -32,7 +35,11 @@ function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
     local gamemode = gmod.GetGamemode()
     if not gamemode then return nil end
 
-    return gamemode:CalcView(ply, viewOrigin, angles, fov, znear, zfar)
+    -- CreateMove may already have changed the engine view angles to the
+    -- aim-corrected angles. Keep the camera on the independently tracked
+    -- mouse angles so the crosshair direction does not feed back into itself.
+    local cameraAngles = self._aimCompensation:GetCameraAngles(angles)
+    return gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, znear, zfar)
 end
 
 return CalcView

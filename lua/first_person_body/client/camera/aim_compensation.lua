@@ -1,0 +1,68 @@
+---@class AimCompensation
+---@field private _cameraAngles Angle|nil
+---@field private _lastAimAngles Angle|nil
+local AimCompensation = {}
+AimCompensation.__index = AimCompensation
+
+local TRACE_DISTANCE = 100000
+
+---@return AimCompensation
+function AimCompensation.new()
+    return setmetatable({
+        _cameraAngles = nil,
+        _lastAimAngles = nil,
+    }, AimCompensation)
+end
+
+function AimCompensation:Reset()
+    self._cameraAngles = nil
+    self._lastAimAngles = nil
+end
+
+---@param fallback Angle
+---@return Angle
+function AimCompensation:GetCameraAngles(fallback)
+    return self._cameraAngles and Angle(self._cameraAngles) or fallback
+end
+
+--- Adapted from Enhanced ThirdPerson's ThirdpersonEnhanced_CreateMove:
+--- trace from the shifted camera origin along the camera angles, then aim the
+--- player's actual eye at that hit point so shots hit what the crosshair sees.
+---@param cmd CUserCmd
+function AimCompensation:OnCreateMove(cmd)
+    local ply = LocalPlayer()
+    if not IsValid(ply) or not ply:Alive() or ply:InVehicle() then
+        self:Reset()
+        return
+    end
+
+    local rawAngles = cmd:GetViewAngles()
+    if not self._cameraAngles or not self._lastAimAngles then
+        self._cameraAngles = Angle(rawAngles)
+        self._lastAimAngles = Angle(rawAngles)
+    end
+
+    local cameraAngles = self._cameraAngles
+    cameraAngles.y = cameraAngles.y
+        + math.AngleDifference(rawAngles.y, self._lastAimAngles.y)
+    cameraAngles.p = math.Clamp(
+        cameraAngles.p + math.AngleDifference(rawAngles.p, self._lastAimAngles.p),
+        -89,
+        89
+    )
+
+    local cameraOrigin = EyePos()
+    local tr = util.TraceLine({
+        start = cameraOrigin,
+        endpos = cameraOrigin + cameraAngles:Forward() * TRACE_DISTANCE,
+        filter = ply,
+    })
+
+    local aimAngles = (tr.HitPos - ply:EyePos()):Angle()
+    aimAngles = Angle(aimAngles.p, aimAngles.y, 0)
+
+    cmd:SetViewAngles(aimAngles)
+    self._lastAimAngles = Angle(aimAngles)
+end
+
+return AimCompensation

@@ -16,6 +16,7 @@ local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
 local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
 local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
 local FovSyncClass = include("first_person_body/client/camera/fov_sync.lua")
+local AimCompensationClass = include("first_person_body/client/camera/aim_compensation.lua")
 
 ---@class FirstPersonBody
 ---@field Config FirstPersonBodyConfig
@@ -24,6 +25,7 @@ local FovSyncClass = include("first_person_body/client/camera/fov_sync.lua")
 ---@field private _calcView CalcView
 ---@field private _viewModelView ViewModelView
 ---@field private _fovSync FovSync
+---@field private _aimCompensation AimCompensation
 local App = {}
 App.__index = App
 
@@ -31,14 +33,16 @@ App.__index = App
 function App.new()
     local config = ConfigClass.new()
     local eyeOrigin = EyeOriginClass.new(config.Camera)
+    local aimCompensation = AimCompensationClass.new()
 
     return setmetatable({
         Config = config,
         _body = BodyClass.new(config.Body),
         _hands = HandsClass.new(),
-        _calcView = CalcViewClass.new(eyeOrigin),
+        _calcView = CalcViewClass.new(eyeOrigin, aimCompensation),
         _viewModelView = ViewModelViewClass.new(eyeOrigin),
         _fovSync = FovSyncClass.new(),
+        _aimCompensation = aimCompensation,
     }, App)
 end
 
@@ -131,6 +135,16 @@ function App:CalcViewModelView(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     return self._viewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
 end
 
+---@param cmd CUserCmd
+function App:CreateMove(cmd)
+    if not self.Config.Enabled then
+        self._aimCompensation:Reset()
+        return
+    end
+
+    self._aimCompensation:OnCreateMove(cmd)
+end
+
 function App:Shutdown()
     hook.Remove("Think", HOOK_PREFIX .. "EnsureBody")
     hook.Remove("Think", HOOK_PREFIX .. "EnsureHands")
@@ -138,9 +152,11 @@ function App:Shutdown()
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncHands")
     hook.Remove("CalcView", HOOK_PREFIX .. "CalcView")
     hook.Remove("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView")
+    hook.Remove("CreateMove", HOOK_PREFIX .. "CreateMove")
     self._body:Clear()
     self._hands:Clear()
     self._fovSync:Stop()
+    self._aimCompensation:Reset()
 
     if _G.FirstPersonBody == self then
         _G.FirstPersonBody = nil
@@ -173,4 +189,8 @@ end)
 
 hook.Add("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView", function(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     return app:CalcViewModelView(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
+end)
+
+hook.Add("CreateMove", HOOK_PREFIX .. "CreateMove", function(cmd)
+    app:CreateMove(cmd)
 end)
