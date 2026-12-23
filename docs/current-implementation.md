@@ -24,6 +24,13 @@
 - **手骨可见性事件**：载具切换导致手骨隐藏状态变化时发出
   `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；`change.source` / `change.target`
   给出可迁移血液的实体，`previousHands` 在进入载具的 callback 内仍然有效。
+- **第一人称 active 事件**：死亡、观察者、布娃娃、第三人称、配置关闭等 active → suppressed
+  切换前发出 `FirstPersonBody.FirstPersonActiveChanged(player, change)`；`previousBody` /
+  `previousHands` 在 callback 内仍然有效，callback 返回后才清理，`target` 为玩家。恢复 active
+  时先创建新 Body/Hands 再发事件。
+- **静态手骨 API**：`FirstPersonBody:IsHandBoneStatic(ent, bone)` 只按 SSOT 骨架判定，不受
+  active/载具/Config.Enabled/GetHands 影响；用于提前记录 Body impact，active 分流仍用
+  `IsHandBone`。
 
 ## 模块结构
 
@@ -103,6 +110,8 @@ lua/
 - `FirstPersonBody.SyncBody`（`RenderScene`）
 - `FirstPersonBody.CalcView`（`CalcView`）
 - `FirstPersonBody.CalcViewModelView`（`CalcViewModelView`）
+- `FirstPersonBody.HandBoneVisibilityChanged`（hook.Run：载具手骨隐藏状态变化）
+- `FirstPersonBody.FirstPersonActiveChanged`（hook.Run：第一人称表示清理/恢复）
 
 ## 公开 API
 
@@ -110,6 +119,7 @@ lua/
 FirstPersonBody:GetBody()
 FirstPersonBody:GetHands()
 FirstPersonBody:IsHandBone(ent, bone) -- 查询当前 active 手骨（false 时映射到 Body）
+FirstPersonBody:IsHandBoneStatic(ent, bone) -- 查询静态手骨边界，不受 active/载具影响
 FirstPersonBody:ClearBody()
 FirstPersonBody:Shutdown()
 FirstPersonBody.Config

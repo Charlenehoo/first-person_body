@@ -52,11 +52,18 @@ hand bones = union(root + all descendants of root)  （递归 GetChildBones）
 ---@param bone integer|string Bone index, or a bone name resolved on `ent`.
 ---@return boolean
 function App:IsHandBone(ent, bone)
+
+---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
+---@param bone integer|string Bone index, or a bone name resolved on `ent`.
+---@return boolean
+function App:IsHandBoneStatic(ent, bone)
 ```
 
 实现位置：`lua/autorun/client/first-person_body.lua` 的 `App:IsHandBone`。静态手骨集合
 查询由 `FpbHandBoneSet:IsHandBone(ent, bone)` 完成；公开 API 在其上增加“当前 active
 hand representation”判断。
+
+### `IsHandBone`：当前 active 手骨表示
 
 语义：
 
@@ -72,6 +79,14 @@ hand representation”判断。
 这个语义是给外部 remap 消费者的“当前应映射到 `FpbHands` 还是 `FpbBody`”查询：正常
 第一人称持枪时手骨返回 `true`（应使用 `FpbHands`）；载具中手骨在 Body 上可见且
 `FpbHands` 被清除，因此返回 `false`（应使用 `FpbBody`）。
+
+### `IsHandBoneStatic`：静态手骨边界
+
+`IsHandBoneStatic(ent, bone)` 只查询 `ent` 自身的模型骨架是否属于 SSOT 根骨/子树闭包，
+完全不受当前 active、载具、`Config.Enabled`、Body/Hands 是否存在影响。它适合在载具中记录
+Body 上的 `E.Impact` 时先按静态手骨边界过滤；之后离开载具时再由 active 事件决定如何迁移。
+
+它同样接受索引或骨名，无效输入返回 `false`，不会暴露内部缓存表。
 
 ### 调用示例
 
@@ -139,6 +154,54 @@ hook.Add("FirstPersonBody.HandBoneVisibilityChanged", "PhysBloodFpbVehicle", fun
 end)
 ```
 
+### 第一人称表示变更 hook
+
+当第一人称表示从 active 变为 suppressed，或从 suppressed 恢复为 active 时，FPB 发出：
+
+```lua
+hook.Run("FirstPersonBody.FirstPersonActiveChanged", player, change)
+```
+
+`change` 字段（LuaLS 类型 `FpbFirstPersonActiveChange`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `player` | `Player` | LocalPlayer |
+| `active` | `boolean` | 新的 active 状态 |
+| `previousActive` | `boolean` | 之前的 active 状态 |
+| `body` | `Entity?` | active 时的新 FpbBody；deactivation 时为 nil |
+| `hands` | `Entity?` | active 时的新 FpbHands；deactivation 时为 nil |
+| `previousBody` | `Entity?` | 旧 FpbBody；callback 内仍有效 |
+| `previousHands` | `Entity?` | 旧 FpbHands；callback 内仍有效 |
+| `target` | `Entity?` | 新目标：deactivation 为 player；activation 为 new Body |
+
+时序：
+
+- **active → suppressed**（死亡、观察者、布娃娃、第三人称、`Config.Enabled == false` 等）：
+  - 先把旧的 Body/Hands 设置为 `NoDraw`
+  - 触发事件，`previousBody` / `previousHands` 在 callback 内仍然有效，`target = player`
+  - callback 返回后才调用 `_body:Clear()` / `_hands:Clear()`
+- **suppressed → active**：先创建新的 Body/Hands，再触发事件；`body` / `hands` 在 callback 内有效，
+  `target = body`。
+- 初始第一次激活（尚未经历 active 状态变化）不触发；之后每次实际 active 状态切换触发一次。
+- callback 在 `Think` 期间同步执行，事件返回后旧实体才会被清理；不要保存 deactivation 的旧实体引用。
+- 载具切换不改变 `IsFirstPersonActive`，使用 `FirstPersonBody.HandBoneVisibilityChanged` 事件。
+
+调用示例：
+
+```lua
+hook.Add("FirstPersonBody.FirstPersonActiveChanged", "PhysBloodFpbState", function(player, change)
+    if change.active then
+        -- 使用 change.body / change.hands 作为新的表示
+        return
+    end
+
+    if IsValid(change.previousBody) or IsValid(change.previousHands) then
+        -- 在 callback 返回前把旧 Body/Hands 上的血液迁移到 change.target（player）
+    end
+end)
+```
+
 ## 缓存与骨骼遍历
 
 - `FpbHandBoneSet` 内部以模型字符串为 key 缓存 `table<boneIndex, boolean>`。
@@ -151,7 +214,7 @@ end)
   全部骨骼，让 Body 的复制手臂可见；同时调用 `FpbHands:Clear()`，不使用独立 hands prop。
 - 模式切换时清空同步索引缓存，下一次 `BuildBonePositions` 按新模式重建；模型首次创建时
   也执行一次 `GetBoneSet` 和可见性设置。不会在每帧重新 `LookupBone` 或递归子骨。
-- `FirstPersonBody:IsHandBone` 是只读查询；Body 和外部 addon 共享同一个缓存实例。
+- `FirstPersonBody:IsHandBone` / `IsHandBoneStatic` 都是只读查询；Body 和外部 addon 共享同一个缓存实例。
   缓存表没有公共访问方法，外部 addon 不应通过内部字段读取或修改它。
 
 ## 游戏内验证

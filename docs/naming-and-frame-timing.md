@@ -208,12 +208,16 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 
 抑制期间：
 
+- active 变为 suppressed 前发出 `FirstPersonBody.FirstPersonActiveChanged(player, change)`：
+  `previousBody` / `previousHands` 在 callback 内仍有效，callback 返回后才 Clear；状态恢复为
+  active 时先创建新 Body/Hands 再发出 `active = true` 的事件
 - `Think` 中 `EnsureBody` / `EnsureHands` 清除对应 clientside prop
 - `RenderScene` 的 `SyncBody` / `SyncHands` 在先一步渲染中立即 `SetNoDraw(true)`，防止状态切换的
   那一帧仍然绘制
 - `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
 - `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
 - `IsHandBone` 返回 `false`，因为 `FpbHands` 不再 active（查询语义见下）
+- `IsHandBoneStatic` 不受抑制状态影响，仍只按模型骨架判定（用于提前记录 impact）
 
 ### 4.6 载具手骨模式
 
