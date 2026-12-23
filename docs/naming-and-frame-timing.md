@@ -18,7 +18,7 @@
 | `CalcView` | `FpbCalcView` | `CalcView` hook 的组合逻辑 |
 | `ViewModelView` | `FpbViewModelView` | `CalcViewModelView` hook 的组合逻辑 |
 | `FovSync` | `FpbFovSync` | `viewmodel_fov` 与 `fov_desired` 同步 |
-| `Body` | `FpbBody` | Body ClientProp 生命周期、park、骨骼同步 |
+| `Body` | `FpbBody` | Body ClientProp 生命周期、手骨隐藏、骨骼同步 |
 | `Hands` | `FpbHands` | 独立 Hands ClientProp 生命周期与同步 |
 | `FirstPersonBodyConfig` | `FpbConfig` | 组合配置 |
 | `BodyConfig` | `FpbBodyConfig` | Body 子配置 |
@@ -74,7 +74,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 | 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |
 | 射击角度 | CreateMove 内由相机射线命中点推导出的 `aimAngles`，写入 `cmd:SetViewAngles` |
 | Body 姿势 | `ply` 的同索引骨骼矩阵 |
-| Body 的 arm/hand park 位置 | `RenderScene` 传入的最终 `origin` 与 `angles`：`origin - angles:Forward() * 32` |
+| Body 手骨隐藏 | 创建时对 `FpbHandBoneSet` 集合执行 `ManipulateBoneScale(bone, Vector(0,0,0))`，之后从同步索引列表排除 |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
 | FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
 
@@ -127,7 +127,7 @@ Render Hook Order（主渲染）
 | `CreateMove` | 上一帧 `FpbViewState`、`cmd:GetViewAngles()`、`ply:EyePos()` | `_cameraAngles`、`_lastAimAngles`、`cmd` aim 角度 |
 | `GM:CalcView` | `_cameraAngles`、`FpbCameraOrigin`、引擎原始 `origin` | 当前帧 `FpbViewState` |
 | `GM:CalcViewModelView` | 当前帧 `FpbViewState.origin`、引擎 `eyePos/oldEyePos` | viewmodel 位置返回值（交给 GM 链） |
-| `GM:RenderScene` | `origin/angles`（实际渲染视图）、`Player:GetHands()` | Body entity transform、Body park 位置、Hands entity transform |
+| `GM:RenderScene` | `origin/angles`（实际渲染视图）、`Player:GetHands()` | Body entity transform、Hands entity transform |
 | DrawWorld / BuildBonePositions | player 骨骼、`Player:GetHands()` 骨骼 | Body/Hands ClientProp 的骨骼矩阵 |
 | 下一帧 `CreateMove` | 上一个 `GM:CalcView` 写入的 `FpbViewState` | 下一轮 aim 计算 |
 
@@ -137,8 +137,8 @@ Render Hook Order（主渲染）
 
 - `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
 - `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
-- `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform / park 位置在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
-- `Body` 的 park 位置现在来自 `RenderScene` 传入的最终 `origin/angles`，不再使用旧的 `ply:GetPos() + ply:GetViewOffset()` 眼位公式。
+- `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
+- Body 手骨在创建时按 `FpbHandBoneSet` 集合把 scale 置 0，后续每帧只更新非手骨索引，不再对手骨做矩阵读写。
 
 ### 4.2 仍需要注意的时序点
 

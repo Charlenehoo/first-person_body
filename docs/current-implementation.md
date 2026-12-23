@@ -7,10 +7,10 @@
 
 ## MVP 结论
 
-- **用移动相机代替移动头**：手臂/手骨 park 到镜头后方；头、颈、hair 保持可见，不做
+- **用移动相机代替移动头**：Body 上的手臂/手骨通过缩放到 0 隐藏；头、颈、hair 保持可见，不做
   `Body_NoDraw` 姿势混合。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，
   解决头遮挡相机和穿模问题。手臂/手骨边界由 `body/fpb_hand_bones.lua` 的 SSOT 定义，
-  park 与公共 `IsHandBone` API 共用同一份定义。
+  隐藏逻辑与公共 `IsHandBone` API 共用同一份定义。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
@@ -48,11 +48,11 @@ lua/
 - Body 自己持有 `BuildBonePositions` 回调；回调 ID 保存在 Body 实例的 `_callbackId`，
   不向 `Entity` 注入自定义字段。
 - **同模型、同骨骼索引直接同步**：假设 Body 与 Player 同模型时，同一索引就是同一骨骼，
-  因此直接按相同索引复制骨骼矩阵。手臂/手骨的 park 集合不是按索引硬编码，而是由
+  因此直接按相同索引复制骨骼矩阵。手臂/手骨的隐藏集合不是按索引硬编码，而是由
   [手骨边界 SSOT](hand-bone-ssot.md) 中定义的根骨名及其子树按模型缓存。
 - 骨骼同步循环保留 `body:GetBoneMatrix(i)` 作为 Body 可写骨骼矩阵和有效性检查；
   Player 侧改用 Body 实例复用的 `VMatrix` + `Entity:CopyBoneMatrix`，避免每帧为 Player
-  再分配一份 `VMatrix`。手骨只改写 translation 到 park 点。
+  再分配一份 `VMatrix`。手骨在创建时把 scale 置 0，并从每帧同步索引列表中排除。
 - 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera

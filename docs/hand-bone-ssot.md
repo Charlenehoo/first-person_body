@@ -11,8 +11,8 @@ lua/first_person_body/client/body/fpb_hand_bones.lua
 ```
 
 模块级常量 `HAND_BONE_ROOT_NAMES` 是根骨名称列表；`FpbHandBoneSet:GetBoneSet(ent)`
-对传入实体自己的模型做一次骨架解析，并对每个根骨递归加入所有子骨。`FpbBody` 的 park
-逻辑和公共 `FirstPersonBody:IsHandBone` API 共用同一个 `FpbHandBoneSet` 实例、同一份
+对传入实体自己的模型做一次骨架解析，并对每个根骨递归加入所有子骨。`FpbBody` 的手骨
+隐藏逻辑和公共 `FirstPersonBody:IsHandBone` API 共用同一个 `FpbHandBoneSet` 实例、同一份
 按模型缓存的结果。
 
 `ValveBiped.Bip01_*` 根骨名称的完整列表见 `HAND_BONE_ROOT_NAMES`，按解剖区域可概括为：
@@ -28,7 +28,7 @@ hand bones = union(root + all descendants of root)  （递归 GetChildBones）
 ```
 
 根骨或子骨在当前模型上不存在时会跳过，不会报错。子骨闭包让同模型的
-“`IsHandBone` 返回 true”与“`FpbBody` 实际 park”严格使用同一个索引集合。
+“`IsHandBone` 返回 true”与“`FpbBody` 实际隐藏”严格使用同一个索引集合。
 
 ### 明确不属于手骨的骨骼
 
@@ -94,8 +94,10 @@ addon 中复制骨名表，也不要假设 `player` 的索引能直接用于 `Fp
 
 - `FpbHandBoneSet` 内部以模型字符串为 key 缓存 `table<boneIndex, boolean>`。
 - 每个模型第一次查询时才执行 `LookupBone` 和 `GetChildBones` 递归；之后都直接读取缓存。
-- `FpbBody:_BuildBonePositions` 每帧只调用一次 `self._handBoneSet:GetBoneSet(body)` 获取缓存，
-  不会在每帧重新 `LookupBone` 或递归子骨。
+- `FpbBody:_Create` 对 Body 模型调用一次 `GetBoneSet`，把手臂/手骨子树的
+  `ManipulateBoneScale` 设为 `Vector(0, 0, 0)`，让这些骨不可见。
+- `FpbBody:_BuildBonePositions` 第一次执行时根据同一集合缓存“非手骨索引列表”；
+  之后每帧只遍历这个列表，手骨完全跳过，不再做矩阵读写，也不会重新 `LookupBone` 或递归子骨。
 - `FirstPersonBody:IsHandBone` 是只读查询；Body 和外部 addon 共享同一个缓存实例。
   缓存表没有公共访问方法，外部 addon 不应通过内部字段读取或修改它。
 
@@ -126,20 +128,20 @@ lua_run_cl local p=LocalPlayer(); print("nilEnt", FirstPersonBody:IsHandBone(nil
 
 上述调用全部应返回 `false`，控制台不应出现 Lua 错误。
 
-### 3. API 与实际 park 集合一致
+### 3. API 与实际隐藏集合一致
 
-先等待至少一帧（让 `RenderScene` 写入 Body park 位置），然后检查：
+等待 Body 创建完成后读取其手骨操作 scale：
 
 ```text
-lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; b:SetupBones(); p:SetupBones(); local park=FirstPersonBody._body._parkPosition; local bad=0; for i=0,p:GetBoneCount()-1 do local api=FirstPersonBody:IsHandBone(p,i); local pos=b:GetBonePosition(i); local parked=park~=nil and pos~=nil and pos:DistToSqr(park)<1e-4; if api~=parked then bad=bad+1; print("mismatch",i,p:GetBoneName(i),api,parked) end end; print("hand-bone park mismatches",bad)
+lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local bad=0; for i=0,p:GetBoneCount()-1 do local api=FirstPersonBody:IsHandBone(p,i); local scale=b:GetManipulateBoneScale(i); local shrunk=scale~=nil and scale.x==0 and scale.y==0 and scale.z==0; if api~=shrunk then bad=bad+1; print("mismatch",i,p:GetBoneName(i),api,scale) end end; print("hand-bone shrink mismatches",bad)
 ```
 
 预期输出：
 
 ```text
-hand-bone park mismatches 0
+hand-bone shrink mismatches 0
 ```
 
-这是因为 `FpbBody` park 的索引集合就是同一个 `GetBoneSet` 返回的表；非手骨复制玩家骨骼，
-手骨全部被移到同一个 `_parkPosition`。同时可在游戏内确认头、颈、hair 仍然可见，手臂
-不会在镜头前出现。
+这是因为 `FpbBody` 隐藏手骨使用的索引集合就是同一个 `GetBoneSet` 返回的表；非手骨复制
+玩家骨骼，手骨在 Body 创建时被缩放到 0 并从同步列表排除。同时可在游戏内确认头、颈、hair
+仍然可见，手臂/手部不会在镜头前出现。
