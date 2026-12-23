@@ -35,4 +35,9 @@ function FpbViewState:GetAngles()
     return self._angles and Angle(self._angles) or nil
 end
 
+---@return number|nil
+function FpbViewState:GetFov()
+    return self._fov
+end
+
 return FpbViewState

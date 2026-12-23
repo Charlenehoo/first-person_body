@@ -44,7 +44,7 @@ function App.new()
         _hands = FpbHandsClass.new(),
         _calcView = FpbCalcViewClass.new(eyeOrigin, aimCompensation, viewState),
         _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
-        _fovSync = FpbFovSyncClass.new(),
+        _fovSync = FpbFovSyncClass.new(viewState),
         _aimCompensation = aimCompensation,
         _viewState = viewState,
     }, App)
@@ -141,6 +141,8 @@ end
 
 ---@param cmd CUserCmd
 function App:CreateMove(cmd)
+    self._fovSync:SyncActiveWeapon(LocalPlayer(), self.Config.Enabled)
+
     if not self.Config.Enabled then
         self._aimCompensation:Reset()
         return

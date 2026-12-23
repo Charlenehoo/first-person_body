@@ -18,6 +18,16 @@ local forwardOffsetConVar = GetConVar("fpb_eye_origin_forward_offset") or Create
     MAX_FORWARD_OFFSET
 )
 
+local debugNativeOriginConVar = GetConVar("fpb_debug_native_camera_origin") or CreateClientConVar(
+    "fpb_debug_native_camera_origin",
+    "0",
+    false,
+    false,
+    "Debug: use ply:EyePos() instead of the eyes attachment position",
+    0,
+    1
+)
+
 ---@param config FpbCameraConfig
 ---@return FpbCameraOrigin
 function FpbCameraOrigin.new(config)
@@ -39,6 +49,10 @@ end
 ---@param cameraAngles Angle
 ---@return Vector|nil
 function FpbCameraOrigin:Get(ply, cameraAngles)
+    if debugNativeOriginConVar:GetBool() then
+        return ply:EyePos()
+    end
+
     local model = ply:GetModel()
     if model ~= self._model then
         self._model = model

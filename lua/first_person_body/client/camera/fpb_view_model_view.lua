@@ -5,6 +5,18 @@
 local FpbViewModelView = {}
 FpbViewModelView.__index = FpbViewModelView
 
+local debugViewmodelStateConVar = GetConVar("fpb_debug_viewmodel_state") or CreateClientConVar(
+    "fpb_debug_viewmodel_state",
+    "0",
+    false,
+    false,
+    "Debug: log main/viewmodel FOV and eye input state",
+    0,
+    1
+)
+
+local lastDebugPrint = 0
+
 ---@param eyeOrigin FpbCameraOrigin
 ---@param viewState FpbViewState
 ---@return FpbViewModelView
@@ -53,6 +65,43 @@ function FpbViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAn
 
     local gamemode = gmod.GetGamemode()
     if not gamemode then return end
+
+    if debugViewmodelStateConVar:GetBool() and CurTime() >= lastDebugPrint + 1 then
+        lastDebugPrint = CurTime()
+
+        local stateOrigin = self._viewState:GetOrigin()
+        local stateAngles = self._viewState:GetAngles()
+        local stateFov = self._viewState:GetFov()
+        local ownerFov = -1
+        if IsValid(ply) and ply.GetFOV then
+            ownerFov = ply:GetFOV()
+        end
+        local weaponFov = -1
+        if wep.GetViewModelFOV then
+            local ok, value = pcall(wep.GetViewModelFOV, wep)
+            if ok and value then
+                weaponFov = value
+            end
+        end
+
+        local positionDelta = stateOrigin and (stateOrigin - eyePos):Length() or -1
+        local pitchDelta = stateAngles and math.AngleDifference(stateAngles.p, eyeAng.p) or 0
+        local yawDelta = stateAngles and math.AngleDifference(stateAngles.y, eyeAng.y) or 0
+        local rollDelta = stateAngles and math.AngleDifference(stateAngles.r, eyeAng.r) or 0
+
+        print(string.format(
+            "[FPB debug] fov_desired=%s viewmodel_fov=%s ownerFOV=%s weaponFOV=%s stateFOV=%s positionDelta=%.3f angleDelta=(%.3f, %.3f, %.3f)",
+            GetConVar("fov_desired"):GetString(),
+            GetConVar("viewmodel_fov"):GetString(),
+            tostring(ownerFov),
+            tostring(weaponFov),
+            tostring(stateFov),
+            positionDelta,
+            pitchDelta,
+            yawDelta,
+            rollDelta
+        ))
+    end
 
     return gamemode:CalcViewModelView(
         wep,

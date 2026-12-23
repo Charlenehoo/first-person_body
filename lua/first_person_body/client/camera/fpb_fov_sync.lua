@@ -1,8 +1,11 @@
 ---@class FpbFovSync
 ---@field private _fovDesired ConVar|nil
 ---@field private _viewmodelFov ConVar|nil
+---@field private _viewState FpbViewState|nil
 ---@field private _started boolean
 ---@field private _applying boolean
+---@field private _patchedWeapon Weapon|nil
+---@field private _originalViewModelFov function|nil
 local FpbFovSync = {}
 FpbFovSync.__index = FpbFovSync
 
@@ -12,12 +15,15 @@ local FOV_DESIRED_IDENTIFIER = "FirstPersonBody.FpbFovSync.fov_desired"
 local VIEWMODEL_FOV_IDENTIFIER = "FirstPersonBody.FpbFovSync.viewmodel_fov"
 
 ---@return FpbFovSync
-function FpbFovSync.new()
+function FpbFovSync.new(viewState)
     return setmetatable({
         _fovDesired = nil,
         _viewmodelFov = nil,
+        _viewState = viewState,
         _started = false,
         _applying = false,
+        _patchedWeapon = nil,
+        _originalViewModelFov = nil,
     }, FpbFovSync)
 end
 
@@ -56,10 +62,50 @@ function FpbFovSync:Start()
     self:Apply()
 end
 
+function FpbFovSync:RestorePatchedWeapon()
+    local weapon = self._patchedWeapon
+    if IsValid(weapon) and self._originalViewModelFov then
+        weapon.GetViewModelFOV = self._originalViewModelFov
+    end
+
+    self._patchedWeapon = nil
+    self._originalViewModelFov = nil
+end
+
+--- ARC9 weapons use their own GetViewModelFOV and do not read the
+--- viewmodel_fov convar. Keep their viewmodel pass on the same FOV as the
+--- final CalcView result so world-rendered Hands keep the same projection.
+---@param ply Player|nil
+---@param enabled boolean
+function FpbFovSync:SyncActiveWeapon(ply, enabled)
+    local weapon = enabled and IsValid(ply) and ply:GetActiveWeapon() or nil
+    if not IsValid(weapon) or not weapon.ARC9 then
+        self:RestorePatchedWeapon()
+        return
+    end
+
+    if weapon == self._patchedWeapon then return end
+    self:RestorePatchedWeapon()
+
+    local original = weapon.GetViewModelFOV
+    if type(original) ~= "function" then return end
+
+    self._patchedWeapon = weapon
+    self._originalViewModelFov = original
+    weapon.GetViewModelFOV = function(weaponEntity)
+        local fov = self._viewState and self._viewState:GetFov()
+        if fov and fov > 0 then
+            return fov
+        end
+        return original(weaponEntity)
+    end
+end
+
 function FpbFovSync:Stop()
     if not self._started then return end
 
     self._started = false
+    self:RestorePatchedWeapon()
     cvars.RemoveChangeCallback(FOV_DESIRED_NAME, FOV_DESIRED_IDENTIFIER)
     cvars.RemoveChangeCallback(VIEWMODEL_FOV_NAME, VIEWMODEL_FOV_IDENTIFIER)
 end
