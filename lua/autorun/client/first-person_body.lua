@@ -54,6 +54,29 @@ function App.new()
     }, App)
 end
 
+--- Returns true when the local player should render and control the
+--- first-person Body/Hands. Death, observer mode, ragdolls and third-person
+--- views all suppress the first-person additions.
+---@param ply Player|nil
+---@return boolean
+function App:IsFirstPersonActive(ply)
+    if not self.Config.Enabled then return false end
+    if not IsValid(ply) then return false end
+    if not ply:Alive() then return false end
+    if ply:ShouldDrawLocalPlayer() then return false end
+
+    if ply.GetObserverMode then
+        local observerMode = ply:GetObserverMode()
+        if observerMode ~= nil and observerMode ~= 0 then return false end
+    end
+
+    if ply.GetRagdollEntity and IsValid(ply:GetRagdollEntity()) then
+        return false
+    end
+
+    return true
+end
+
 ---@return Entity|nil
 function App:GetBody()
     return self._body:Get()
@@ -96,13 +119,8 @@ function App:ClearHands()
 end
 
 function App:EnsureBody()
-    if not self.Config.Enabled then
-        self._body:Clear()
-        return
-    end
-
     local ply = LocalPlayer()
-    if not IsValid(ply) then
+    if not self:IsFirstPersonActive(ply) then
         self._body:Clear()
         return
     end
@@ -111,13 +129,8 @@ function App:EnsureBody()
 end
 
 function App:EnsureHands()
-    if not self.Config.Enabled then
-        self._hands:Clear()
-        return
-    end
-
     local ply = LocalPlayer()
-    if not IsValid(ply) then
+    if not self:IsFirstPersonActive(ply) then
         self._hands:Clear()
         return
     end
@@ -128,15 +141,35 @@ end
 ---@param origin Vector
 ---@param angles Angle
 function App:SyncBody(origin, angles)
-    if not self.Config.Enabled then return end
+    if not self:IsFirstPersonActive(LocalPlayer()) then
+        local body = self._body:Get()
+        if IsValid(body) then
+            body:SetNoDraw(true)
+        end
+        return
+    end
+
+    local body = self._body:Get()
+    if IsValid(body) then
+        body:SetNoDraw(false)
+    end
     self._body:SetTransform(origin, angles)
 end
 
 function App:SyncHands()
-    if not self.Config.Enabled then return end
-
     local ply = LocalPlayer()
-    if not IsValid(ply) then return end
+    if not self:IsFirstPersonActive(ply) then
+        local hands = self._hands:Get()
+        if IsValid(hands) then
+            hands:SetNoDraw(true)
+        end
+        return
+    end
+
+    local hands = self._hands:Get()
+    if IsValid(hands) then
+        hands:SetNoDraw(false)
+    end
 
     self._hands:SetTransformFromSource(ply)
 end
@@ -149,7 +182,7 @@ end
 ---@param zfar number
 ---@return CamData|nil
 function App:CalcView(ply, origin, angles, fov, znear, zfar)
-    if not self.Config.Enabled then return nil end
+    if not self:IsFirstPersonActive(ply) then return nil end
     return self._calcView:Calculate(ply, origin, angles, fov, znear, zfar)
 end
 
@@ -162,15 +195,17 @@ end
 ---@return Vector|nil
 ---@return Angle|nil
 function App:CalcViewModelView(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
-    if not self.Config.Enabled then return nil end
+    if not self:IsFirstPersonActive(LocalPlayer()) then return nil end
     return self._viewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
 end
 
 ---@param cmd CUserCmd
 function App:CreateMove(cmd)
-    self._fovSync:SyncActiveWeapon(LocalPlayer(), self.Config.Enabled)
+    local ply = LocalPlayer()
+    local active = self:IsFirstPersonActive(ply)
+    self._fovSync:SyncActiveWeapon(ply, active)
 
-    if not self.Config.Enabled then
+    if not active then
         self._aimCompensation:Reset()
         return
     end
