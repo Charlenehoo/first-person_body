@@ -11,7 +11,6 @@ end
 
 local ConfigClass = include("first_person_body/client/config.lua")
 local BodyClass = include("first_person_body/client/body/body.lua")
-local BonesClass = include("first_person_body/client/body/bones.lua")
 local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
 local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
 local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
@@ -27,12 +26,11 @@ App.__index = App
 ---@return FirstPersonBody
 function App.new()
     local config = ConfigClass.new()
-    local bones = BonesClass.new()
     local eyeOrigin = EyeOriginClass.new(config.Camera)
 
     return setmetatable({
         Config = config,
-        _body = BodyClass.new(config.Body, bones),
+        _body = BodyClass.new(config.Body),
         _calcView = CalcViewClass.new(eyeOrigin),
         _viewModelView = ViewModelViewClass.new(eyeOrigin),
     }, App)

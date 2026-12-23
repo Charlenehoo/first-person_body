@@ -1,21 +1,47 @@
 ---@class Body
 ---@field _config BodyConfig
----@field _bones Bones
 ---@field _entity Entity|nil
 ---@field _model string|nil
+---@field _callbackId integer|nil
 local Body = {}
 Body.__index = Body
 
 ---@param config BodyConfig
----@param bones Bones
 ---@return Body
-function Body.new(config, bones)
+function Body.new(config)
     return setmetatable({
         _config = config,
-        _bones = bones,
         _entity = nil,
         _model = nil,
+        _callbackId = nil,
     }, Body)
+end
+
+---@param body Entity
+---@param boneCount integer
+function Body:_BuildBonePositions(body, boneCount)
+    local ply = body:GetParent()
+    if not IsValid(ply) then return end
+
+    -- The body is rebuilt with the player's model, so a bone index refers to
+    -- the same bone on both entities. No name remap or cache is needed.
+    if body:GetModel() ~= ply:GetModel() then return end
+
+    ply:SetupBones()
+
+    local playerBoneCount = ply:GetBoneCount()
+    local count = math.min(boneCount, playerBoneCount)
+
+    for i = 0, count - 1 do
+        local bodyMatrix = body:GetBoneMatrix(i)
+        local playerMatrix = ply:GetBoneMatrix(i)
+
+        if bodyMatrix and playerMatrix then
+            bodyMatrix:SetTranslation(playerMatrix:GetTranslation())
+            bodyMatrix:SetAngles(playerMatrix:GetAngles())
+            body:SetBoneMatrix(i, bodyMatrix)
+        end
+    end
 end
 
 function Body:_Destroy()
@@ -25,6 +51,7 @@ function Body:_Destroy()
 
     self._entity = nil
     self._model = nil
+    self._callbackId = nil
 end
 
 ---@param ply Player
@@ -44,7 +71,9 @@ function Body:_Create(ply, model)
     -- Clientside props report zero bones until SetupBones has run once.
     -- Attach the skeleton synchronization callback only after this initial setup.
     body:SetupBones()
-    self._bones:Attach(body)
+    self._callbackId = body:AddCallback("BuildBonePositions", function(ent, boneCount)
+        self:_BuildBonePositions(ent, boneCount)
+    end)
 
     return body
 end
