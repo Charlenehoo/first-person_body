@@ -4,8 +4,8 @@ local FpbHandBoneSet = {}
 FpbHandBoneSet.__index = FpbHandBoneSet
 
 -- SSOT: the arm/hand roots for the FPB hand-bone boundary. Each root and all
--- of its descendants are considered hand bones. Shared by FpbBody's park pass
--- and the public FirstPersonBody:IsHandBone API.
+-- of its descendants are considered hand bones. Shared by FpbBody's hand-bone
+-- hiding pass and the public FirstPersonBody:IsHandBone API.
 ---
 -- Head, neck, hair, torso and leg bones are intentionally absent. In
 -- particular, ValveBiped.Bip01_Spine4 is not part of this set.

@@ -3,7 +3,6 @@
 ---@field _entity Entity|nil
 ---@field _model string|nil
 ---@field _callbackId integer|nil
----@field _parkPosition Vector|nil
 ---@field _handBoneSet FpbHandBoneSet
 ---@field private _lastTransformAngles Angle|nil
 ---@field private _lastTransformFrame number|nil
@@ -13,10 +12,9 @@
 ---@field private _angularVelocityRoll number
 ---@field private _angularVelocityDirection number
 ---@field private _playerBoneMatrix VMatrix
+---@field private _nonHandBoneIndices integer[]|nil
 local FpbBody = {}
 FpbBody.__index = FpbBody
-
-local PARK_DISTANCE = 32
 
 local debugAngularVelocityConVar = GetConVar("fpb_debug_body_angular_velocity") or CreateClientConVar(
     "fpb_debug_body_angular_velocity",
@@ -37,7 +35,6 @@ function FpbBody.new(config, handBoneSet)
         _entity = nil,
         _model = nil,
         _callbackId = nil,
-        _parkPosition = nil,
         _handBoneSet = handBoneSet,
         _lastTransformAngles = nil,
         _lastTransformFrame = nil,
@@ -47,7 +44,18 @@ function FpbBody.new(config, handBoneSet)
         _angularVelocityRoll = 0,
         _angularVelocityDirection = 0,
         _playerBoneMatrix = Matrix(),
+        _nonHandBoneIndices = nil,
     }, FpbBody)
+end
+
+---@param body Entity
+function FpbBody:_ShrinkHandBones(body)
+    local handBones = self._handBoneSet:GetBoneSet(body)
+    if not handBones then return end
+
+    for bone in pairs(handBones) do
+        body:ManipulateBoneScale(bone, Vector(0, 0, 0))
+    end
 end
 
 ---@param body Entity
@@ -62,29 +70,29 @@ function FpbBody:_BuildBonePositions(body, boneCount)
 
     ply:SetupBones()
 
-    local hidePosition = self._parkPosition
-    if not hidePosition then
-        local eyeAngles = ply:EyeAngles()
-        eyeAngles.p = 0
-        hidePosition = ply:GetPos() + ply:GetViewOffset() - eyeAngles:Forward() * PARK_DISTANCE
+    local count = math.min(boneCount, ply:GetBoneCount())
+    local updateIndices = self._nonHandBoneIndices
+    if not updateIndices then
+        -- Compute the non-hand index list once per Body instance. Hand bones
+        -- stay untouched: their scale is zeroed when the Body is created.
+        updateIndices = {}
+        local handBones = self._handBoneSet:GetBoneSet(body)
+        for i = 0, count - 1 do
+            if not (handBones and handBones[i]) then
+                updateIndices[#updateIndices + 1] = i
+            end
+        end
+        self._nonHandBoneIndices = updateIndices
     end
-    local handBones = self._handBoneSet:GetBoneSet(body)
-
-    local playerBoneCount = ply:GetBoneCount()
-    local count = math.min(boneCount, playerBoneCount)
 
     local playerBoneMatrix = self._playerBoneMatrix
 
-    for i = 0, count - 1 do
+    for _, i in ipairs(updateIndices) do
         local bodyBoneMatrix = body:GetBoneMatrix(i)
         if bodyBoneMatrix then
-            if handBones and handBones[i] then
-                bodyBoneMatrix:SetTranslation(hidePosition)
-            else
-                ply:CopyBoneMatrix(i, playerBoneMatrix)
-                bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
-                bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
-            end
+            ply:CopyBoneMatrix(i, playerBoneMatrix)
+            bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
+            bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
             body:SetBoneMatrix(i, bodyBoneMatrix)
         end
     end
@@ -98,7 +106,7 @@ function FpbBody:_Destroy()
     self._entity = nil
     self._model = nil
     self._callbackId = nil
-    self._parkPosition = nil
+    self._nonHandBoneIndices = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
     self._lastTransformTime = nil
@@ -123,7 +131,10 @@ function FpbBody:_Create(ply, model)
     body:SetRenderBounds(self._config.RenderBoundsMin, self._config.RenderBoundsMax)
 
     -- Clientside props report zero bones until SetupBones has run once.
-    -- Attach the skeleton synchronization callback only after this initial setup.
+    -- Hide the arm/hand subtree before attaching the synchronization callback;
+    -- those bones are then skipped by the per-frame sync loop.
+    body:SetupBones()
+    self:_ShrinkHandBones(body)
     body:SetupBones()
     self._callbackId = body:AddCallback("BuildBonePositions", function(ent, boneCount)
         self:_BuildBonePositions(ent, boneCount)
@@ -229,10 +240,6 @@ function FpbBody:SetTransform(origin, angles)
 
     entity:SetPos(origin)
     entity:SetAngles(Angle(0, angles.y, 0))
-
-    -- Park the FpbBody's arm/hand bones behind the actual rendered camera, not
-    -- behind the player's original eye position.
-    self._parkPosition = origin - angles:Forward() * PARK_DISTANCE
 end
 
 return FpbBody
