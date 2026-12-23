@@ -1,11 +1,11 @@
 ---@class EyeOrigin
----@field private _config FirstPersonBodyConfig
+---@field private _config CameraConfig
 ---@field private _model string|nil
 ---@field private _attachmentId integer|nil
 local EyeOrigin = {}
 EyeOrigin.__index = EyeOrigin
 
----@param config FirstPersonBodyConfig
+---@param config CameraConfig
 ---@return EyeOrigin
 function EyeOrigin.new(config)
     return setmetatable({

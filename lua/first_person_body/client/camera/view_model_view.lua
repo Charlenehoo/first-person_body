@@ -1,3 +1,4 @@
+-- Camera submodule: owns CalcViewModelView behavior and knows nothing about Body.
 ---@class ViewModelView
 ---@field private _eyeOrigin EyeOrigin
 local ViewModelView = {}

@@ -2,6 +2,7 @@ if not CLIENT then return end
 
 local HOOK_PREFIX = "FirstPersonBody."
 
+-- Composition root: the only place that knows both the Body and Camera submodules.
 -- Lua refresh leaves the previous application instance and its clientside body alive.
 local previous = _G.FirstPersonBody
 if previous and previous.Shutdown then
@@ -9,18 +10,15 @@ if previous and previous.Shutdown then
 end
 
 local ConfigClass = include("first_person_body/client/config.lua")
-local BonesClass = include("first_person_body/client/bones.lua")
-local PoseClass = include("first_person_body/client/pose.lua")
-local BodyClass = include("first_person_body/client/body.lua")
-local SyncClass = include("first_person_body/client/sync.lua")
-local EyeOriginClass = include("first_person_body/client/eye_origin.lua")
-local CalcViewClass = include("first_person_body/client/calc_view.lua")
-local ViewModelViewClass = include("first_person_body/client/view_model_view.lua")
+local BodyClass = include("first_person_body/client/body/body.lua")
+local BonesClass = include("first_person_body/client/body/bones.lua")
+local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
+local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
+local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
 
 ---@class FirstPersonBody
 ---@field Config FirstPersonBodyConfig
 ---@field private _body Body
----@field private _sync Sync
 ---@field private _calcView CalcView
 ---@field private _viewModelView ViewModelView
 local App = {}
@@ -30,13 +28,11 @@ App.__index = App
 function App.new()
     local config = ConfigClass.new()
     local bones = BonesClass.new()
-    local pose = PoseClass.new(config, bones)
-    local eyeOrigin = EyeOriginClass.new(config)
+    local eyeOrigin = EyeOriginClass.new(config.Camera)
 
     return setmetatable({
         Config = config,
-        _body = BodyClass.new(config, pose),
-        _sync = SyncClass.new(config),
+        _body = BodyClass.new(config.Body, bones),
         _calcView = CalcViewClass.new(eyeOrigin),
         _viewModelView = ViewModelViewClass.new(eyeOrigin),
     }, App)
@@ -70,12 +66,7 @@ end
 ---@param angles Angle
 function App:SyncBody(origin, angles)
     if not self.Config.Enabled then return end
-
-    local ply = LocalPlayer()
-    local body = self._body:Get()
-    if not IsValid(ply) or not body then return end
-
-    self._sync:Apply(ply, body, origin, angles)
+    self._body:SetTransform(origin, angles.y)
 end
 
 ---@param ply Player

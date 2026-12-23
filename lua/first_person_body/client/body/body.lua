@@ -1,18 +1,18 @@
 ---@class Body
----@field _config FirstPersonBodyConfig
----@field _pose Pose
+---@field _config BodyConfig
+---@field _bones Bones
 ---@field _entity Entity|nil
 ---@field _model string|nil
 local Body = {}
 Body.__index = Body
 
----@param config FirstPersonBodyConfig
----@param pose Pose
+---@param config BodyConfig
+---@param bones Bones
 ---@return Body
-function Body.new(config, pose)
+function Body.new(config, bones)
     return setmetatable({
         _config = config,
-        _pose = pose,
+        _bones = bones,
         _entity = nil,
         _model = nil,
     }, Body)
@@ -42,9 +42,9 @@ function Body:_Create(ply, model)
     body:SetRenderBounds(self._config.RenderBoundsMin, self._config.RenderBoundsMax)
 
     -- Clientside props report zero bones until SetupBones has run once.
-    -- Attach the pose callback only after this initial setup.
+    -- Attach the skeleton synchronization callback only after this initial setup.
     body:SetupBones()
-    self._pose:Attach(body)
+    self._bones:Attach(body)
 
     return body
 end
@@ -78,6 +78,16 @@ end
 
 function Body:Clear()
     self:_Destroy()
+end
+
+---@param origin Vector
+---@param yaw number
+function Body:SetTransform(origin, yaw)
+    local entity = self:Get()
+    if not entity then return end
+
+    entity:SetPos(origin)
+    entity:SetAngles(Angle(0, yaw, 0))
 end
 
 return Body
