@@ -53,23 +53,20 @@ lua/
 
 ### CalcView
 
-1. 构造 `CamData`：`origin/angles/fov/znear/zfar` 与 `drawviewer = false`。
-2. 用 `EyeOrigin:Get(ply)` 找到 `eyes` 附件位置，替换 `view.origin`。
-3. 按 Facepunch base `GM:CalcView` 的顺序继续调用：
-   - 载具：`CalcVehicleView`
-   - `drive.CalcView`
-   - `player_manager.RunClass(ply, "CalcView", view)`
-   - `WEAPON:CalcView(ply, Vector(origin), Angle(angles), fov)`
-4. 武器回调的返回值按 `newOrigin or view.origin`、`newAngles or view.angles`、
-   `newFov or view.fov` 合并。
+1. 用 `EyeOrigin:Get(ply)` 找到 `eyes` 附件位置；找不到则回退到传入的 `origin`。
+2. 把该位置作为 `origin` 调用当前 gamemode 的 `GM:CalcView`。
+3. 直接返回 `GM:CalcView` 的结果。
+
+因此 Facepunch base `GM:CalcView` 中的载具、`drive.CalcView`、玩家类、`WEAPON:CalcView`
+调用链以及 gamemode 自己的 `GM:CalcView` 覆盖都会照常执行；本模块不再重复实现这条链。
 
 ### CalcViewModelView
 
 - 必须保留 `CalcViewModelView` 的接线。
 - 使用与 `CalcView` 相同的 `eyes` 附件位置修正 viewmodel 位置，并对 `oldEyePos` 应用相同 delta。
-- 恢复 Facepunch base `GM:CalcViewModelView` 调用链：
-  - `WEAPON:GetViewModelPosition`
-  - `WEAPON:CalcViewModelView`
+- 把修正后的位置传给当前 gamemode 的 `GM:CalcViewModelView`，并直接返回其结果。
+- 因此 Facepunch base `GM:CalcViewModelView` 中的 `WEAPON:GetViewModelPosition`、
+  `WEAPON:CalcViewModelView` 调用链以及 gamemode 自己的覆盖都会照常执行；本模块不再重复实现这条链。
 
 ### 失败实验
 
