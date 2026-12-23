@@ -48,7 +48,8 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 
 - 全局 API：`FirstPersonBody`
 - hook ID：`FirstPersonBody.*`
-- convar：`fpb_max_pitch`
+- convar：`fpb_max_pitch_up`（默认 80，抬头限制）
+- convar：`fpb_max_pitch_down`（默认 70，低头限制）
 - convar：`fpb_eye_origin_forward_offset`
 
 ### 1.2 刻意保留的差异
@@ -58,7 +59,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 - 相机原点（`FpbCameraOrigin` / `FpbViewState.origin`）≠ 射击原点（`ply:EyePos()`）
 - 相机角度（`FpbAimCompensation` 的 `_cameraAngles`）≠ 写入 `cmd` 的 aim 角度（`aimAngles`）
 - `_lastAimAngles` 保存上一帧 aim 角度，用于计算鼠标增量
-- raw view pitch 被 `fpb_max_pitch` 限制，但 aim 角度不套用这个限制
+- raw view pitch 被非对称的 `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制，但 aim 角度不套用这个限制
 - `viewmodel_fov` 强制同步到 `fov_desired`，但两套 FOV 原本是不同引擎概念
 - Body 骨架来自玩家骨骼，Hands 骨架来自 `Player:GetHands()`
 
@@ -86,7 +87,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 
 CreateMove（输入/预测阶段）
   └─ FpbAimCompensation:OnCreateMove(cmd)
-       ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 fpb_max_pitch
+       ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
        ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
        ├─ 用 ply:EyePos() 和射线命中点计算 aimAngles
        ├─ cmd:SetViewAngles(aimAngles)
