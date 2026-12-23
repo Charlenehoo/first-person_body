@@ -50,6 +50,9 @@ lua/
 - **同模型、同骨骼索引直接同步**：假设 Body 与 Player 同模型时，同一索引就是同一骨骼，
   因此直接按相同索引复制骨骼矩阵。手臂/手骨的 park 集合不是按索引硬编码，而是由
   [手骨边界 SSOT](hand-bone-ssot.md) 中定义的根骨名及其子树按模型缓存。
+- 骨骼同步循环保留 `body:GetBoneMatrix(i)` 作为 Body 可写骨骼矩阵和有效性检查；
+  Player 侧改用 Body 实例复用的 `VMatrix` + `Entity:CopyBoneMatrix`，避免每帧为 Player
+  再分配一份 `VMatrix`。手骨只改写 translation 到 park 点。
 - 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera

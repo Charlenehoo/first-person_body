@@ -175,6 +175,26 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - `fpb_debug_native_camera_origin`：让 `FpbCameraOrigin` 返回原生 `ply:EyePos()`，用于隔离相机原点偏移
 - `fpb_debug_viewmodel_state`：每秒输出主视图/viewmodel FOV 以及 `FpbViewState` 与引擎 eye 参数的差值
 
+### 4.4 Body 视角角速度监控
+
+`FpbBody:SetTransform(origin, angles)` 每个主渲染帧从传入的最终 `angles` 采样一次，计算
+与上一帧的角度差并按 `RealTime()` 的时间差换算为度/秒：
+
+- `yaw`、`pitch`、`roll` 各自角速度
+- 相机 forward 的方向角速度（`dirVel`）
+- 同时保留 `dirVel * 0.015`，用于对照“度/15ms”的数值
+
+监控结果保存在 `FpbBody` 的内部字段中，供后续补偿逻辑使用；目前不修改视角或 Body 姿势。
+调试 convar `fpb_debug_body_angular_velocity`（默认 0，不存档）开启后，每帧输出一条：
+
+```text
+[FPB][angvel] frame=... dt=...ms dirDelta=... dirVel=... deg/s (... deg/15ms) yawVel=... pitchVel=... rollVel=... deg/s
+```
+
+同一渲染帧内重复的 `RenderScene` 调用只采样一次，避免额外视图造成 0ms 时间差。
+
+该 debug 输出是逐帧 `print`，本身有不可忽略的开销；评估穿模/性能时应关闭它再测试。
+
 ## 5. 一句话总结
 
 `Fpb` 前缀表示“这是本项目定义的概念”；`FpbCameraOrigin`、`FpbViewState`、`FpbAimCompensation` 共同组成相机相关的显式数据层。相机原点/角度与射击原点/角度之间的差异是刻意设计；同一概念在多个模块中使用不同来源才是需要消除的问题。
