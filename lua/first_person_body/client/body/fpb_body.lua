@@ -12,7 +12,8 @@
 ---@field private _angularVelocityRoll number
 ---@field private _angularVelocityDirection number
 ---@field private _playerBoneMatrix VMatrix
----@field private _nonHandBoneIndices integer[]|nil
+---@field private _syncBoneIndices integer[]|nil
+---@field private _hideHandBones boolean
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
@@ -44,22 +45,29 @@ function FpbBody.new(config, handBoneSet)
         _angularVelocityRoll = 0,
         _angularVelocityDirection = 0,
         _playerBoneMatrix = Matrix(),
-        _nonHandBoneIndices = nil,
+        _syncBoneIndices = nil,
+        _hideHandBones = true,
     }, FpbBody)
 end
 
---- Hides the hand/arm vertices on the Body by applying NaN scale. Unlike zero
---- scale (which pinches vertices), NaN scale makes the vertices disappear.
+--- Applies the current hand visibility mode to the Body. Normal first-person
+--- mode hides hand/arm vertices with NaN scale; vehicle mode restores normal
+--- scale so the Body's copied arm bones can be used as the visible arms.
 ---@param body Entity
-function FpbBody:_HideHandBones(body)
+function FpbBody:_ApplyHandBoneVisibility(body)
     local handBones = self._handBoneSet:GetBoneSet(body)
     if not handBones then return end
 
-    local nan = 0 / 0
-    local nanVec = Vector(nan, nan, nan)
+    local scale
+    if self._hideHandBones then
+        local nan = 0 / 0
+        scale = Vector(nan, nan, nan)
+    else
+        scale = Vector(1, 1, 1)
+    end
 
     for bone in pairs(handBones) do
-        body:ManipulateBoneScale(bone, nanVec)
+        body:ManipulateBoneScale(bone, scale)
     end
 end
 
@@ -76,18 +84,18 @@ function FpbBody:_BuildBonePositions(body, boneCount)
     ply:SetupBones()
 
     local count = math.min(boneCount, ply:GetBoneCount())
-    local updateIndices = self._nonHandBoneIndices
+    local updateIndices = self._syncBoneIndices
     if not updateIndices then
-        -- Compute the non-hand index list once per Body instance. Hand bones
-        -- stay untouched: their scale is zeroed when the Body is created.
+        -- Compute the sync index list for the current mode. Normal mode skips
+        -- hidden hand bones; vehicle mode includes every bone.
         updateIndices = {}
-        local handBones = self._handBoneSet:GetBoneSet(body)
+        local handBones = self._hideHandBones and self._handBoneSet:GetBoneSet(body) or nil
         for i = 0, count - 1 do
             if not (handBones and handBones[i]) then
                 updateIndices[#updateIndices + 1] = i
             end
         end
-        self._nonHandBoneIndices = updateIndices
+        self._syncBoneIndices = updateIndices
     end
 
     local playerBoneMatrix = self._playerBoneMatrix
@@ -111,7 +119,7 @@ function FpbBody:_Destroy()
     self._entity = nil
     self._model = nil
     self._callbackId = nil
-    self._nonHandBoneIndices = nil
+    self._syncBoneIndices = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
     self._lastTransformTime = nil
@@ -136,10 +144,9 @@ function FpbBody:_Create(ply, model)
     body:SetRenderBounds(self._config.RenderBoundsMin, self._config.RenderBoundsMax)
 
     -- Clientside props report zero bones until SetupBones has run once.
-    -- Hide the arm/hand subtree before attaching the synchronization callback;
-    -- those bones are then skipped by the per-frame sync loop.
+    -- Apply the current hand visibility mode before attaching the sync callback.
     body:SetupBones()
-    self:_HideHandBones(body)
+    self:_ApplyHandBoneVisibility(body)
     body:SetupBones()
     self._callbackId = body:AddCallback("BuildBonePositions", function(ent, boneCount)
         self:_BuildBonePositions(ent, boneCount)
@@ -177,6 +184,23 @@ end
 
 function FpbBody:Clear()
     self:_Destroy()
+end
+
+--- Switches hand/arm visibility on the existing Body. Changing the mode
+--- invalidates the cached sync index list so the next BuildBonePositions pass
+--- either skips hand bones (hidden) or updates all bones (vehicle mode).
+---@param hidden boolean
+function FpbBody:SetHideHandBones(hidden)
+    hidden = hidden == true
+    if self._hideHandBones == hidden then return end
+
+    self._hideHandBones = hidden
+    self._syncBoneIndices = nil
+
+    local body = self:Get()
+    if body then
+        self:_ApplyHandBoneVisibility(body)
+    end
 end
 
 --- Samples the rendered view rotation once per frame and stores angular
