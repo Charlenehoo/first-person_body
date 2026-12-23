@@ -1,19 +1,19 @@
----@class BodyConfig
+---@class FpbBodyConfig
 ---@field RenderBoundsMin Vector
 ---@field RenderBoundsMax Vector
 
----@class CameraConfig
+---@class FpbCameraConfig
 ---@field EyeAttachment string
 
----@class FirstPersonBodyConfig
+---@class FpbConfig
 ---@field Enabled boolean
----@field Body BodyConfig
----@field Camera CameraConfig
-local Config = {}
-Config.__index = Config
+---@field Body FpbBodyConfig
+---@field Camera FpbCameraConfig
+local FpbConfig = {}
+FpbConfig.__index = FpbConfig
 
----@return FirstPersonBodyConfig
-function Config.new()
+---@return FpbConfig
+function FpbConfig.new()
     return setmetatable({
         Enabled = true,
 
@@ -26,7 +26,7 @@ function Config.new()
         Camera = {
             EyeAttachment = "eyes",
         },
-    }, Config)
+    }, FpbConfig)
 end
 
-return Config
+return FpbConfig

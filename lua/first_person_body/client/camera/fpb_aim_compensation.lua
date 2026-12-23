@@ -1,8 +1,9 @@
----@class AimCompensation
+---@class FpbAimCompensation
 ---@field private _cameraAngles Angle|nil
 ---@field private _lastAimAngles Angle|nil
-local AimCompensation = {}
-AimCompensation.__index = AimCompensation
+---@field private _viewState FpbViewState
+local FpbAimCompensation = {}
+FpbAimCompensation.__index = FpbAimCompensation
 
 local TRACE_DISTANCE = 100000
 local MAX_PITCH_HARD_LIMIT = 89
@@ -18,28 +19,30 @@ local maxPitchConVar = GetConVar("fpb_max_pitch") or CreateClientConVar(
     MAX_PITCH_HARD_LIMIT
 )
 
----@return AimCompensation
-function AimCompensation.new()
+---@param viewState FpbViewState
+---@return FpbAimCompensation
+function FpbAimCompensation.new(viewState)
     return setmetatable({
         _cameraAngles = nil,
         _lastAimAngles = nil,
-    }, AimCompensation)
+        _viewState = viewState,
+    }, FpbAimCompensation)
 end
 
-function AimCompensation:Reset()
+function FpbAimCompensation:Reset()
     self._cameraAngles = nil
     self._lastAimAngles = nil
 end
 
 ---@return number
-function AimCompensation:GetMaxPitch()
+function FpbAimCompensation:GetMaxPitch()
     local value = maxPitchConVar and maxPitchConVar:GetFloat() or DEFAULT_MAX_PITCH
     return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
 end
 
 ---@param fallback Angle
 ---@return Angle
-function AimCompensation:GetCameraAngles(fallback)
+function FpbAimCompensation:GetCameraAngles(fallback)
     return self._cameraAngles and Angle(self._cameraAngles) or fallback
 end
 
@@ -47,7 +50,7 @@ end
 --- trace from the shifted camera origin along the camera angles, then aim the
 --- player's actual eye at that hit point so shots hit what the crosshair sees.
 ---@param cmd CUserCmd
-function AimCompensation:OnCreateMove(cmd)
+function FpbAimCompensation:OnCreateMove(cmd)
     local ply = LocalPlayer()
     if not IsValid(ply) or not ply:Alive() or ply:InVehicle() then
         self:Reset()
@@ -75,10 +78,11 @@ function AimCompensation:OnCreateMove(cmd)
         89
     )
 
-    local cameraOrigin = EyePos()
+    local cameraOrigin = self._viewState:GetOrigin() or EyePos()
+    local viewAngles = self._viewState:GetAngles() or cameraAngles
     local tr = util.TraceLine({
         start = cameraOrigin,
-        endpos = cameraOrigin + cameraAngles:Forward() * TRACE_DISTANCE,
+        endpos = cameraOrigin + viewAngles:Forward() * TRACE_DISTANCE,
         filter = ply,
     })
 
@@ -89,4 +93,4 @@ function AimCompensation:OnCreateMove(cmd)
     self._lastAimAngles = Angle(aimAngles)
 end
 
-return AimCompensation
+return FpbAimCompensation

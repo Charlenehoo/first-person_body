@@ -9,40 +9,44 @@ if previous and previous.Shutdown then
     previous:Shutdown()
 end
 
-local ConfigClass = include("first_person_body/client/config.lua")
-local BodyClass = include("first_person_body/client/body/body.lua")
-local HandsClass = include("first_person_body/client/hands/hands.lua")
-local EyeOriginClass = include("first_person_body/client/camera/eye_origin.lua")
-local CalcViewClass = include("first_person_body/client/camera/calc_view.lua")
-local ViewModelViewClass = include("first_person_body/client/camera/view_model_view.lua")
-local FovSyncClass = include("first_person_body/client/camera/fov_sync.lua")
-local AimCompensationClass = include("first_person_body/client/camera/aim_compensation.lua")
+local FpbConfigClass = include("first_person_body/client/fpb_config.lua")
+local FpbBodyClass = include("first_person_body/client/body/fpb_body.lua")
+local FpbHandsClass = include("first_person_body/client/hands/fpb_hands.lua")
+local FpbCameraOriginClass = include("first_person_body/client/camera/fpb_camera_origin.lua")
+local FpbCalcViewClass = include("first_person_body/client/camera/fpb_calc_view.lua")
+local FpbViewModelViewClass = include("first_person_body/client/camera/fpb_view_model_view.lua")
+local FpbFovSyncClass = include("first_person_body/client/camera/fpb_fov_sync.lua")
+local FpbAimCompensationClass = include("first_person_body/client/camera/fpb_aim_compensation.lua")
+local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_state.lua")
 
 ---@class FirstPersonBody
----@field Config FirstPersonBodyConfig
----@field private _body Body
----@field private _hands Hands
----@field private _calcView CalcView
----@field private _viewModelView ViewModelView
----@field private _fovSync FovSync
----@field private _aimCompensation AimCompensation
+---@field Config FpbConfig
+---@field private _body FpbBody
+---@field private _hands FpbHands
+---@field private _calcView FpbCalcView
+---@field private _viewModelView FpbViewModelView
+---@field private _fovSync FpbFovSync
+---@field private _aimCompensation FpbAimCompensation
+---@field private _viewState FpbViewState
 local App = {}
 App.__index = App
 
 ---@return FirstPersonBody
 function App.new()
-    local config = ConfigClass.new()
-    local eyeOrigin = EyeOriginClass.new(config.Camera)
-    local aimCompensation = AimCompensationClass.new()
+    local config = FpbConfigClass.new()
+    local viewState = FpbViewStateClass.new()
+    local eyeOrigin = FpbCameraOriginClass.new(config.Camera)
+    local aimCompensation = FpbAimCompensationClass.new(viewState)
 
     return setmetatable({
         Config = config,
-        _body = BodyClass.new(config.Body),
-        _hands = HandsClass.new(),
-        _calcView = CalcViewClass.new(eyeOrigin, aimCompensation),
-        _viewModelView = ViewModelViewClass.new(eyeOrigin),
-        _fovSync = FovSyncClass.new(),
+        _body = FpbBodyClass.new(config.Body),
+        _hands = FpbHandsClass.new(),
+        _calcView = FpbCalcViewClass.new(eyeOrigin, aimCompensation, viewState),
+        _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
+        _fovSync = FpbFovSyncClass.new(),
         _aimCompensation = aimCompensation,
+        _viewState = viewState,
     }, App)
 end
 
@@ -98,7 +102,7 @@ end
 ---@param angles Angle
 function App:SyncBody(origin, angles)
     if not self.Config.Enabled then return end
-    self._body:SetTransform(origin, angles.y)
+    self._body:SetTransform(origin, angles)
 end
 
 function App:SyncHands()

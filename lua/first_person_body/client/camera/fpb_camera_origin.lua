@@ -1,9 +1,9 @@
----@class EyeOrigin
----@field private _config CameraConfig
+---@class FpbCameraOrigin
+---@field private _config FpbCameraConfig
 ---@field private _model string|nil
 ---@field private _attachmentId integer|nil
-local EyeOrigin = {}
-EyeOrigin.__index = EyeOrigin
+local FpbCameraOrigin = {}
+FpbCameraOrigin.__index = FpbCameraOrigin
 
 local DEFAULT_FORWARD_OFFSET = 3
 local MAX_FORWARD_OFFSET = 16
@@ -18,18 +18,18 @@ local forwardOffsetConVar = GetConVar("fpb_eye_origin_forward_offset") or Create
     MAX_FORWARD_OFFSET
 )
 
----@param config CameraConfig
----@return EyeOrigin
-function EyeOrigin.new(config)
+---@param config FpbCameraConfig
+---@return FpbCameraOrigin
+function FpbCameraOrigin.new(config)
     return setmetatable({
         _config = config,
         _model = nil,
         _attachmentId = nil,
-    }, EyeOrigin)
+    }, FpbCameraOrigin)
 end
 
 ---@return number
-function EyeOrigin:GetForwardOffset()
+function FpbCameraOrigin:GetForwardOffset()
     return math.Clamp(forwardOffsetConVar:GetFloat(), 0, MAX_FORWARD_OFFSET)
 end
 
@@ -38,7 +38,7 @@ end
 ---@param ply Player
 ---@param cameraAngles Angle
 ---@return Vector|nil
-function EyeOrigin:Get(ply, cameraAngles)
+function FpbCameraOrigin:Get(ply, cameraAngles)
     local model = ply:GetModel()
     if model ~= self._model then
         self._model = model
@@ -66,4 +66,4 @@ function EyeOrigin:Get(ply, cameraAngles)
     return origin
 end
 
-return EyeOrigin
+return FpbCameraOrigin

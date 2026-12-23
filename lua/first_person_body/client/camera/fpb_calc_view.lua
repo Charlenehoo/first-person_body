@@ -1,23 +1,26 @@
--- Camera submodule: owns CalcView behavior and knows nothing about Body.
----@class CalcView
----@field private _eyeOrigin EyeOrigin
----@field private _aimCompensation AimCompensation
-local CalcView = {}
-CalcView.__index = CalcView
+-- Camera submodule: owns the custom CalcView behavior and knows nothing about Body.
+---@class FpbCalcView
+---@field private _eyeOrigin FpbCameraOrigin
+---@field private _aimCompensation FpbAimCompensation
+---@field private _viewState FpbViewState
+local FpbCalcView = {}
+FpbCalcView.__index = FpbCalcView
 
----@param eyeOrigin EyeOrigin
----@param aimCompensation AimCompensation
----@return CalcView
-function CalcView.new(eyeOrigin, aimCompensation)
+---@param eyeOrigin FpbCameraOrigin
+---@param aimCompensation FpbAimCompensation
+---@param viewState FpbViewState
+---@return FpbCalcView
+function FpbCalcView.new(eyeOrigin, aimCompensation, viewState)
     return setmetatable({
         _eyeOrigin = eyeOrigin,
         _aimCompensation = aimCompensation,
-    }, CalcView)
+        _viewState = viewState,
+    }, FpbCalcView)
 end
 
 --- The camera origin is moved to the player's eyes attachment, then the
 --- active gamemode's GM:CalcView is called with that origin. This keeps the
---- Facepunch base CalcView chain (vehicle / drive / player class / weapon)
+--- Facepunch base GM:CalcView chain (vehicle / drive / player class / weapon)
 --- and any gamemode override intact without duplicating the base logic here.
 ---@param ply Player
 ---@param origin Vector
@@ -26,7 +29,7 @@ end
 ---@param znear number
 ---@param zfar number
 ---@return CamData|nil
-function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
+function FpbCalcView:Calculate(ply, origin, angles, fov, znear, zfar)
     local gamemode = gmod.GetGamemode()
     if not gamemode then return nil end
 
@@ -41,7 +44,12 @@ function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
     local eyeOrigin = self._eyeOrigin:Get(ply, cameraAngles)
     local viewOrigin = eyeOrigin or origin
 
-    return gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, znear, zfar)
+    local view = gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, znear, zfar)
+    if view and view.origin and view.angles then
+        self._viewState:Set(view.origin, view.angles, view.fov)
+    end
+
+    return view
 end
 
-return CalcView
+return FpbCalcView

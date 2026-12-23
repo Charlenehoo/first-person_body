@@ -1,27 +1,27 @@
----@class FovSync
+---@class FpbFovSync
 ---@field private _fovDesired ConVar|nil
 ---@field private _viewmodelFov ConVar|nil
 ---@field private _started boolean
 ---@field private _applying boolean
-local FovSync = {}
-FovSync.__index = FovSync
+local FpbFovSync = {}
+FpbFovSync.__index = FpbFovSync
 
 local FOV_DESIRED_NAME = "fov_desired"
 local VIEWMODEL_FOV_NAME = "viewmodel_fov"
-local FOV_DESIRED_IDENTIFIER = "FirstPersonBody.FovSync.fov_desired"
-local VIEWMODEL_FOV_IDENTIFIER = "FirstPersonBody.FovSync.viewmodel_fov"
+local FOV_DESIRED_IDENTIFIER = "FirstPersonBody.FpbFovSync.fov_desired"
+local VIEWMODEL_FOV_IDENTIFIER = "FirstPersonBody.FpbFovSync.viewmodel_fov"
 
----@return FovSync
-function FovSync.new()
+---@return FpbFovSync
+function FpbFovSync.new()
     return setmetatable({
         _fovDesired = nil,
         _viewmodelFov = nil,
         _started = false,
         _applying = false,
-    }, FovSync)
+    }, FpbFovSync)
 end
 
-function FovSync:Apply()
+function FpbFovSync:Apply()
     local fovDesired = self._fovDesired
     local viewmodelFov = self._viewmodelFov
     if not fovDesired or not viewmodelFov then return end
@@ -32,7 +32,7 @@ function FovSync:Apply()
     self._applying = false
 end
 
-function FovSync:Start()
+function FpbFovSync:Start()
     if self._started then return end
 
     self._fovDesired = GetConVar(FOV_DESIRED_NAME)
@@ -56,7 +56,7 @@ function FovSync:Start()
     self:Apply()
 end
 
-function FovSync:Stop()
+function FpbFovSync:Stop()
     if not self._started then return end
 
     self._started = false
@@ -64,4 +64,4 @@ function FovSync:Stop()
     cvars.RemoveChangeCallback(VIEWMODEL_FOV_NAME, VIEWMODEL_FOV_IDENTIFIER)
 end
 
-return FovSync
+return FpbFovSync

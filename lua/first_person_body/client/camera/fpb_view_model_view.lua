@@ -1,15 +1,18 @@
 -- Camera submodule: owns CalcViewModelView behavior and knows nothing about Body.
----@class ViewModelView
----@field private _eyeOrigin EyeOrigin
-local ViewModelView = {}
-ViewModelView.__index = ViewModelView
+---@class FpbViewModelView
+---@field private _eyeOrigin FpbCameraOrigin
+---@field private _viewState FpbViewState
+local FpbViewModelView = {}
+FpbViewModelView.__index = FpbViewModelView
 
----@param eyeOrigin EyeOrigin
----@return ViewModelView
-function ViewModelView.new(eyeOrigin)
+---@param eyeOrigin FpbCameraOrigin
+---@param viewState FpbViewState
+---@return FpbViewModelView
+function FpbViewModelView.new(eyeOrigin, viewState)
     return setmetatable({
         _eyeOrigin = eyeOrigin,
-    }, ViewModelView)
+        _viewState = viewState,
+    }, FpbViewModelView)
 end
 
 --- Applies the same eye-origin shift as CalcView, then calls the active
@@ -24,7 +27,7 @@ end
 ---@param eyeAng Angle
 ---@return Vector|nil
 ---@return Angle|nil
-function ViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
+function FpbViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     if not IsValid(wep) then return end
 
     local ply = LocalPlayer()
@@ -32,7 +35,13 @@ function ViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     local currentOldEyePos = oldEyePos
 
     if IsValid(ply) then
-        local eyeOrigin = self._eyeOrigin:Get(ply, eyeAng)
+        -- Prefer the final CalcView pose so CalcView and CalcViewModelView
+        -- consume the same origin. Fall back to FpbCameraOrigin before the first
+        -- CalcView snapshot exists.
+        local eyeOrigin = self._viewState:GetOrigin()
+        if not eyeOrigin then
+            eyeOrigin = self._eyeOrigin:Get(ply, eyeAng)
+        end
         if eyeOrigin then
             -- Apply the same camera shift to the old eye position so weapon
             -- sway/lag calculations keep their original relative offset.
@@ -55,4 +64,4 @@ function ViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
     )
 end
 
-return ViewModelView
+return FpbViewModelView

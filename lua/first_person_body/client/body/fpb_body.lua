@@ -1,12 +1,15 @@
----@class Body
----@field _config BodyConfig
+---@class FpbBody
+---@field _config FpbBodyConfig
 ---@field _entity Entity|nil
 ---@field _model string|nil
 ---@field _callbackId integer|nil
-local Body = {}
-Body.__index = Body
+---@field _parkPosition Vector|nil
+local FpbBody = {}
+FpbBody.__index = FpbBody
 
--- Arm/hand bones parked on the Body. Head, neck and hair are intentionally not
+local PARK_DISTANCE = 32
+
+-- Arm/hand bones parked on the FpbBody. Head, neck and hair are intentionally not
 -- included: they stay visible because the camera is moved to the eyes attachment.
 local HAND_BONE_NAMES = {
     "ValveBiped.Bip01_R_Trapezius", "ValveBiped.Bip01_R_Bicep", "ValveBiped.Bip01_R_Shoulder",
@@ -62,20 +65,21 @@ local function GetHandBoneSet(body)
     return set
 end
 
----@param config BodyConfig
----@return Body
-function Body.new(config)
+---@param config FpbBodyConfig
+---@return FpbBody
+function FpbBody.new(config)
     return setmetatable({
         _config = config,
         _entity = nil,
         _model = nil,
         _callbackId = nil,
-    }, Body)
+        _parkPosition = nil,
+    }, FpbBody)
 end
 
 ---@param body Entity
 ---@param boneCount integer
-function Body:_BuildBonePositions(body, boneCount)
+function FpbBody:_BuildBonePositions(body, boneCount)
     local ply = body:GetParent()
     if not IsValid(ply) then return end
 
@@ -85,13 +89,12 @@ function Body:_BuildBonePositions(body, boneCount)
 
     ply:SetupBones()
 
-    local eyeAngles = ply:EyeAngles()
-    eyeAngles.p = 0
-    local eyeForward = eyeAngles:Forward()
-
-    -- Same hide point formula as the reference First Person Body:
-    -- player position + view offset - horizontal eye forward * 32.
-    local hidePosition = ply:GetPos() + ply:GetViewOffset() - eyeForward * 32
+    local hidePosition = self._parkPosition
+    if not hidePosition then
+        local eyeAngles = ply:EyeAngles()
+        eyeAngles.p = 0
+        hidePosition = ply:GetPos() + ply:GetViewOffset() - eyeAngles:Forward() * PARK_DISTANCE
+    end
     local handBones = GetHandBoneSet(body)
 
     local playerBoneCount = ply:GetBoneCount()
@@ -113,7 +116,7 @@ function Body:_BuildBonePositions(body, boneCount)
     end
 end
 
-function Body:_Destroy()
+function FpbBody:_Destroy()
     if IsValid(self._entity) then
         self._entity:Remove()
     end
@@ -121,12 +124,13 @@ function Body:_Destroy()
     self._entity = nil
     self._model = nil
     self._callbackId = nil
+    self._parkPosition = nil
 end
 
 ---@param ply Player
 ---@param model string
 ---@return Entity|nil
-function Body:_Create(ply, model)
+function FpbBody:_Create(ply, model)
     local body = ents.CreateClientProp(model)
     if not IsValid(body) then return nil end
 
@@ -149,7 +153,7 @@ end
 
 ---@param ply Player
 ---@return Entity|nil
-function Body:Ensure(ply)
+function FpbBody:Ensure(ply)
     local model = ply:GetModel()
 
     if IsValid(self._entity)
@@ -170,22 +174,26 @@ function Body:Ensure(ply)
 end
 
 ---@return Entity|nil
-function Body:Get()
+function FpbBody:Get()
     return IsValid(self._entity) and self._entity or nil
 end
 
-function Body:Clear()
+function FpbBody:Clear()
     self:_Destroy()
 end
 
 ---@param origin Vector
----@param yaw number
-function Body:SetTransform(origin, yaw)
+---@param angles Angle
+function FpbBody:SetTransform(origin, angles)
     local entity = self:Get()
     if not entity then return end
 
     entity:SetPos(origin)
-    entity:SetAngles(Angle(0, yaw, 0))
+    entity:SetAngles(Angle(0, angles.y, 0))
+
+    -- Park the FpbBody's arm/hand bones behind the actual rendered camera, not
+    -- behind the player's original eye position.
+    self._parkPosition = origin - angles:Forward() * PARK_DISTANCE
 end
 
-return Body
+return FpbBody

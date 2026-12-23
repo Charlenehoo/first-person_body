@@ -1,19 +1,19 @@
----@class Hands
+---@class FpbHands
 ---@field private _entity Entity|nil
 ---@field private _callbackId integer|nil
-local Hands = {}
-Hands.__index = Hands
+local FpbHands = {}
+FpbHands.__index = FpbHands
 
 local MODEL = "models/df_hackclaw/df_hackclaw_arms.mdl"
 local RENDER_BOUNDS_MIN = Vector(-1024, -1024, -1024)
 local RENDER_BOUNDS_MAX = Vector(1024, 1024, 1024)
 
----@return Hands
-function Hands.new()
+---@return FpbHands
+function FpbHands.new()
     return setmetatable({
         _entity = nil,
         _callbackId = nil,
-    }, Hands)
+    }, FpbHands)
 end
 
 ---@param ply Player
@@ -29,7 +29,7 @@ end
 
 ---@param prop Entity
 ---@param boneCount integer
-function Hands:_BuildBonePositions(prop, boneCount)
+function FpbHands:_BuildBonePositions(prop, boneCount)
     local ply = LocalPlayer()
     local source = GetSourceHands(ply)
     if not source then return end
@@ -55,7 +55,7 @@ end
 
 ---@param ply Player
 ---@return Entity|nil
-function Hands:Ensure(ply)
+function FpbHands:Ensure(ply)
     local source = GetSourceHands(ply)
     if not source then
         self:Clear()
@@ -90,11 +90,11 @@ function Hands:Ensure(ply)
 end
 
 ---@return Entity|nil
-function Hands:Get()
+function FpbHands:Get()
     return IsValid(self._entity) and self._entity or nil
 end
 
-function Hands:Clear()
+function FpbHands:Clear()
     if IsValid(self._entity) then
         self._entity:Remove()
     end
@@ -104,7 +104,7 @@ function Hands:Clear()
 end
 
 ---@param ply Player
-function Hands:SetTransformFromSource(ply)
+function FpbHands:SetTransformFromSource(ply)
     local entity = self:Get()
     local source = GetSourceHands(ply)
     if not entity or not source then return end
@@ -113,4 +113,4 @@ function Hands:SetTransformFromSource(ply)
     entity:SetAngles(source:GetAngles())
 end
 
-return Hands
+return FpbHands
