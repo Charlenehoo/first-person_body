@@ -74,7 +74,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 | 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |
 | 射击角度 | CreateMove 内由相机射线命中点推导出的 `aimAngles`，写入 `cmd:SetViewAngles` |
 | Body 姿势 | `ply` 的同索引骨骼矩阵 |
-| Body 手骨隐藏 | 创建时对 `FpbHandBoneSet` 集合执行 `ManipulateBoneScale(bone, Vector(nan,nan,nan))`，之后从同步索引列表排除 |
+| Body 手骨隐藏 | 正常模式：`ManipulateBoneScale(bone, Vector(nan,nan,nan))` 并跳过同步；载具模式：恢复 scale 并同步全部骨骼 |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
 | FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
 
@@ -138,7 +138,7 @@ Render Hook Order（主渲染）
 - `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
 - `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
 - `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
-- Body 手骨在创建时按 `FpbHandBoneSet` 集合把 scale 置为 NaN（隐藏顶点），后续每帧只更新非手骨索引，不再对手骨做矩阵读写。
+- Body 手骨在正常模式按 `FpbHandBoneSet` 集合把 scale 置为 NaN（隐藏顶点）并只更新非手骨索引；载具模式恢复手骨 scale、同步全部骨骼，同时清空 `FpbHands`。
 
 ### 4.2 仍需要注意的时序点
 
@@ -213,7 +213,24 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
   那一帧仍然绘制
 - `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
 - `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
-- `IsHandBone` 查询不受影响（它只依赖模型骨架）
+- `IsHandBone` 返回 `false`，因为 `FpbHands` 不再 active（查询语义见下）
+
+### 4.6 载具手骨模式
+
+载具判断使用 `Player:InVehicle()`（参考 MOD 的 `_InVehicle` 同源方法）。第一人称 active
+且处于载具时：
+
+- `EnsureHands` 调用 `FpbHands:Clear()`，`SyncHands` 也会对残留 hands prop 设置 `NoDraw`
+- `FpbBody:SetHideHandBones(false)`：把手骨 scale 从 NaN 恢复为 `(1,1,1)`，不清空 Body；
+  同步索引列表重新包含全部骨骼，Body 复制的 player 手臂因此可见
+- `IsFirstPersonActive` 仍为 `true`（Body/相机仍工作），只是不使用 FpbHands
+- `FirstPersonBody:IsHandBone` 返回 `false`，外部血液/命中 remap 应使用 `GetBody()`
+- 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
+  进入载具时 `previousHands` 在 callback 内仍有效，callback 返回后才 `Clear()`；离开载具时
+  `hands` 已创建，`source`/`target` 分别指向应迁移的源/目标实体
+
+离开载具后 `SetHideHandBones(true)`、重建非手骨索引，`FpbHands` 重新创建，`IsHandBone`
+恢复为 `true`。模式切换只触发一次 scale/索引状态更新，不重建 Body。
 
 ## 5. 一句话总结
 

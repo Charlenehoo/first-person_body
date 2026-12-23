@@ -7,16 +7,23 @@
 
 ## MVP 结论
 
-- **用移动相机代替移动头**：Body 上的手臂/手骨通过 NaN bone scale 隐藏；头、颈、hair 保持可见，不做
-  `Body_NoDraw` 姿势混合。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，
-  解决头遮挡相机和穿模问题。手臂/手骨边界由 `body/fpb_hand_bones.lua` 的 SSOT 定义，
-  隐藏逻辑与公共 `IsHandBone` API 共用同一份定义。
+- **用移动相机代替移动头**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale 隐藏；
+  驾车时恢复并显示 Body 手臂（见下）。头、颈、hair 保持可见，不做 `Body_NoDraw` 姿势混合。
+  `CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，解决头遮挡相机和穿模问题。
+  手臂/手骨边界由 `body/fpb_hand_bones.lua` 的 SSOT 定义，隐藏/显示逻辑与公共 `IsHandBone`
+  API 共用同一份定义。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
 - **基础状态抑制**：`App:IsFirstPersonActive` 在禁用、死亡、观察者、布娃娃或第三人称时关闭
   Body/Hands/相机/瞄准/FOV 同步；抑制时 Body 与 Hands 会被清理，并在同一帧的 RenderScene
   阶段先设置 `NoDraw`。
+- **载具手骨模式**：`Player:InVehicle()` 为真时清空 `FpbHands`，并让 `FpbBody` 不隐藏
+  手骨而是复制并显示 Body 手臂；离开载具后恢复 NaN 隐藏手骨与 `FpbHands`。此时
+  `FirstPersonBody:IsHandBone` 返回 `false`，血液 remap 应走 Body。
+- **手骨可见性事件**：载具切换导致手骨隐藏状态变化时发出
+  `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；`change.source` / `change.target`
+  给出可迁移血液的实体，`previousHands` 在进入载具的 callback 内仍然有效。
 
 ## 模块结构
 
@@ -55,7 +62,8 @@ lua/
   [手骨边界 SSOT](hand-bone-ssot.md) 中定义的根骨名及其子树按模型缓存。
 - 骨骼同步循环保留 `body:GetBoneMatrix(i)` 作为 Body 可写骨骼矩阵和有效性检查；
   Player 侧改用 Body 实例复用的 `VMatrix` + `Entity:CopyBoneMatrix`，避免每帧为 Player
-  再分配一份 `VMatrix`。手骨在创建时把 scale 置为 NaN（隐藏顶点），并从每帧同步索引列表中排除。
+  再分配一份 `VMatrix`。正常模式下从每帧同步索引列表排除手骨并用 NaN scale 隐藏；
+  载具模式则恢复手骨 scale 并把全部骨骼加入同步索引列表。
 - 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera
@@ -101,7 +109,7 @@ lua/
 ```lua
 FirstPersonBody:GetBody()
 FirstPersonBody:GetHands()
-FirstPersonBody:IsHandBone(ent, bone) -- 查询 ent 模型上的手臂/手骨边界
+FirstPersonBody:IsHandBone(ent, bone) -- 查询当前 active 手骨（false 时映射到 Body）
 FirstPersonBody:ClearBody()
 FirstPersonBody:Shutdown()
 FirstPersonBody.Config
@@ -111,5 +119,6 @@ FirstPersonBody.Config
 
 - 阴影、`Body_NoDraw` 混合、头/颈/hair park。
 - 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
-- 载具、VR、观察者、布娃娃、死亡等状态抑制。
+- VR、Prone、`ShouldDisableLegs`、完整载具相机/`GetAllowWeaponsInVehicle` 特判等进一步
+  状态抑制（基础死亡/观察者/布娃娃/第三人称与载具手骨模式已实现）。
 - 第三方 addon 兼容、UI、本地化与性能微优化。

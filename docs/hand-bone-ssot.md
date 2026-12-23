@@ -12,8 +12,8 @@ lua/first_person_body/client/body/fpb_hand_bones.lua
 
 模块级常量 `HAND_BONE_ROOT_NAMES` 是根骨名称列表；`FpbHandBoneSet:GetBoneSet(ent)`
 对传入实体自己的模型做一次骨架解析，并对每个根骨递归加入所有子骨。`FpbBody` 的手骨
-隐藏逻辑和公共 `FirstPersonBody:IsHandBone` API 共用同一个 `FpbHandBoneSet` 实例、同一份
-按模型缓存的结果。
+隐藏/显示逻辑和公共 `FirstPersonBody:IsHandBone` API 共用同一个 `FpbHandBoneSet` 实例、
+同一份按模型缓存的结果。
 
 `ValveBiped.Bip01_*` 根骨名称的完整列表见 `HAND_BONE_ROOT_NAMES`，按解剖区域可概括为：
 
@@ -54,17 +54,24 @@ hand bones = union(root + all descendants of root)  （递归 GetChildBones）
 function App:IsHandBone(ent, bone)
 ```
 
-实现位置：`lua/autorun/client/first-person_body.lua` 的 `App:IsHandBone`，内部委托给
-`FpbHandBoneSet:IsHandBone(ent, bone)`。
+实现位置：`lua/autorun/client/first-person_body.lua` 的 `App:IsHandBone`。静态手骨集合
+查询由 `FpbHandBoneSet:IsHandBone(ent, bone)` 完成；公开 API 在其上增加“当前 active
+hand representation”判断。
 
 语义：
 
+- 只有当第一人称处于 active 状态、不在载具中、且 `FpbHands` ClientProp 存在时才可能返回
+  `true`。死亡、观察者、布娃娃、第三人称、`Config.Enabled == false`、载具中或
+  `FpbHands` 不存在时一律返回 `false`。
+- 在以上 active 前提下，只有骨骼属于静态根骨/子树闭包才返回 `true`。
 - `ent` 可以是 `Player`、Body、或任何带骨骼的实体；使用 `ent` 自己的模型骨架解析规则。
 - `bone` 可以是骨骼索引，或要通过 `ent:LookupBone(boneName)` 解析的骨骼名字符串。
-- 只有属于上述根骨/子树闭包的骨骼才返回 `true`。
 - `ent` 无效、模型为空、索引越界或为非整数、骨名不存在时返回 `false`，不抛 Lua 错误。
-- 不依赖 `Config.Enabled`，不依赖 `FirstPersonBody:GetBody()` 或 `GetHands()` 是否存在。
 - 不访问引擎 hands 实体，不修改 `ent`；不会把内部缓存表暴露给外部。
+
+这个语义是给外部 remap 消费者的“当前应映射到 `FpbHands` 还是 `FpbBody`”查询：正常
+第一人称持枪时手骨返回 `true`（应使用 `FpbHands`）；载具中手骨在 Body 上可见且
+`FpbHands` 被清除，因此返回 `false`（应使用 `FpbBody`）。
 
 ### 调用示例
 
@@ -88,17 +95,62 @@ end
 
 `FpbBody` 和 `FpbHands` 可能使用不同模型，同名骨骼的索引与绑定姿势不必相同。不要在血液
 addon 中复制骨名表，也不要假设 `player` 的索引能直接用于 `FpbHands`；必须对实际查询的
-实体调用 `FirstPersonBody:IsHandBone(ent, bone)`。
+实体调用 `FirstPersonBody:IsHandBone(ent, bone)`。例如 PhysBlood 在命中手骨时根据该 API
+决定是否把命中点/方向通过同名骨骼 remap 到 `FpbHands`；载具中 API 返回 `false`，血液会
+直接走 `FpbBody`。
+
+### 手骨可见性变更 hook
+
+当手骨隐藏状态因载具切换而实际变化时，FPB 发出：
+
+```lua
+hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
+```
+
+`change` 字段（LuaLS 类型 `FpbHandBoneVisibilityChange`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `player` | `Player` | LocalPlayer |
+| `hidden` | `boolean` | 新的手骨隐藏状态 |
+| `previousHidden` | `boolean` | 之前的状态 |
+| `body` | `Entity` | 当前 FpbBody |
+| `hands` | `Entity?` | 新状态下 active 的 FpbHands；进入载具时为 nil |
+| `previousHands` | `Entity?` | 旧 FpbHands；进入载具时在 callback 内仍有效 |
+| `source` | `Entity?` | 应从此实体把 wounds/emitters remap 走的源实体 |
+| `target` | `Entity?` | 现在拥有可见手部表示的实体 |
+
+事件时序：
+
+- **进入载具**：`hidden = true → false`，Body 手臂先恢复可见；`previousHands` 仍有效；
+  callback 返回后 FPB 才调用 `FpbHands:Clear()`。`source = previousHands`，`target = body`。
+- **离开载具**：`hidden = false → true`，FPB 先创建新的 `FpbHands` 并隐藏 Body 手骨；
+  `hands` 在 callback 内有效。`source = body`，`target = hands`。
+- 首次激活、死亡/观察者/第三人称清理不会发此事件（没有 vehicle hidden 状态切换）。
+- callback 在 `Think` 期间同步执行；进入载具时不要保存 `previousHands` 到 callback 之后继续使用。
+
+调用示例：
+
+```lua
+hook.Add("FirstPersonBody.HandBoneVisibilityChanged", "PhysBloodFpbVehicle", function(player, change)
+    if not IsValid(change.source) or not IsValid(change.target) then return end
+    -- 将 change.source 上按手骨名索引的 wounds/emitters
+    -- remap 并合并到 change.target（由 blood addon 实现）。
+end)
+```
 
 ## 缓存与骨骼遍历
 
 - `FpbHandBoneSet` 内部以模型字符串为 key 缓存 `table<boneIndex, boolean>`。
 - 每个模型第一次查询时才执行 `LookupBone` 和 `GetChildBones` 递归；之后都直接读取缓存。
-- `FpbBody:_Create` 对 Body 模型调用一次 `GetBoneSet`，把手臂/手骨子树的
-  `ManipulateBoneScale` 设为 `Vector(nan, nan, nan)`，让这些骨的顶点直接隐藏。
+- 正常第一人称模式：`FpbBody` 用同一集合把手臂/手骨子树的 `ManipulateBoneScale` 设为
+  `Vector(nan, nan, nan)`，让这些骨的顶点直接隐藏；`_BuildBonePositions` 使用缓存的
+  “非手骨索引列表”，手骨完全跳过，不再做矩阵读写。
   （官方的 `ManipulateBoneScale` 示例说明：0 缩放会把顶点捏在一起，NaN 缩放才会隐藏顶点。）
-- `FpbBody:_BuildBonePositions` 第一次执行时根据同一集合缓存“非手骨索引列表”；
-  之后每帧只遍历这个列表，手骨完全跳过，不再做矩阵读写，也不会重新 `LookupBone` 或递归子骨。
+- 载具模式：不再隐藏 Body 手骨，恢复 scale 为 `Vector(1, 1, 1)`，并把同步索引列表切回
+  全部骨骼，让 Body 的复制手臂可见；同时调用 `FpbHands:Clear()`，不使用独立 hands prop。
+- 模式切换时清空同步索引缓存，下一次 `BuildBonePositions` 按新模式重建；模型首次创建时
+  也执行一次 `GetBoneSet` 和可见性设置。不会在每帧重新 `LookupBone` 或递归子骨。
 - `FirstPersonBody:IsHandBone` 是只读查询；Body 和外部 addon 共享同一个缓存实例。
   缓存表没有公共访问方法，外部 addon 不应通过内部字段读取或修改它。
 
@@ -108,6 +160,8 @@ addon 中复制骨名表，也不要假设 `player` 的索引能直接用于 `Fp
 如果控制台需要显式指定客户端，请使用 `lua_run_cl`。
 
 ### 1. 骨骼分类
+
+以下分类测试在**正常第一人称、非载具、`FpbHands` 存在**时执行；载具中的预期不同（见第 4 节）。
 
 ```text
 lua_run_cl local p=LocalPlayer(); for _,n in ipairs({"ValveBiped.Bip01_L_Hand","ValveBiped.Bip01_L_UpperArm","ValveBiped.Bip01_L_Finger1","ValveBiped.Bip01_Spine4","ValveBiped.Bip01_Head1","ValveBiped.Bip01_Neck1","ValveBiped.Bip01_Hair1"}) do print(n, FirstPersonBody:IsHandBone(p,n), FirstPersonBody:IsHandBone(p,p:LookupBone(n))) end
@@ -129,9 +183,9 @@ lua_run_cl local p=LocalPlayer(); print("nilEnt", FirstPersonBody:IsHandBone(nil
 
 上述调用全部应返回 `false`，控制台不应出现 Lua 错误。
 
-### 3. API 与实际隐藏集合一致
+### 3. API 与实际隐藏集合一致（正常第一人称）
 
-等待 Body 创建完成后读取其手骨操作 scale：
+在正常第一人称、`FpbHands` 可用时，等待 Body 创建完成后读取其手骨操作 scale：
 
 ```text
 lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local function isnan(x) return x~=x end; local bad=0; for i=0,p:GetBoneCount()-1 do local api=FirstPersonBody:IsHandBone(p,i); local scale=b:GetManipulateBoneScale(i); local hidden=scale~=nil and isnan(scale.x) and isnan(scale.y) and isnan(scale.z); if api~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),api,scale) end end; print("hand-bone hide mismatches",bad)
@@ -146,3 +200,20 @@ hand-bone hide mismatches 0
 这是因为 `FpbBody` 隐藏手骨使用的索引集合就是同一个 `GetBoneSet` 返回的表；非手骨复制
 玩家骨骼，手骨在 Body 创建时被 NaN scale 隐藏并从同步列表排除。同时可在游戏内确认头、颈、hair
 仍然可见，手臂/手部不会在镜头前出现。
+
+### 4. 载具模式
+
+进入载具后运行：
+
+```text
+lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); local bone=p:LookupBone("ValveBiped.Bip01_L_Hand"); local s=b and bone and b:GetManipulateBoneScale(bone); print("inVehicle", p:InVehicle(), "hands", IsValid(FirstPersonBody:GetHands()), "isHandBone", FirstPersonBody:IsHandBone(p, "ValveBiped.Bip01_L_Hand"), "bodyHandScale", s)
+```
+
+预期（载具内、第一人称 active）：
+
+- `inVehicle true`
+- `hands false`（`FpbHands:Clear()` 后的 `GetHands()` 为 nil）
+- `isHandBone false`（命中手骨应映射到 Body）
+- `bodyHandScale` 不是 NaN（已恢复 `(1,1,1)`），Body 手臂可见
+
+离开载具后，`FpbHands` 重新创建，`IsHandBone` 恢复为 `true`，Body 手骨重新使用 NaN scale 隐藏。
