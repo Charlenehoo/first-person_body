@@ -5,10 +5,28 @@
 ---@field _callbackId integer|nil
 ---@field _parkPosition Vector|nil
 ---@field _handBoneSet FpbHandBoneSet
+---@field private _lastTransformAngles Angle|nil
+---@field private _lastTransformFrame number|nil
+---@field private _lastTransformTime number|nil
+---@field private _angularVelocityYaw number
+---@field private _angularVelocityPitch number
+---@field private _angularVelocityRoll number
+---@field private _angularVelocityDirection number
+---@field private _playerBoneMatrix VMatrix
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
 local PARK_DISTANCE = 32
+
+local debugAngularVelocityConVar = GetConVar("fpb_debug_body_angular_velocity") or CreateClientConVar(
+    "fpb_debug_body_angular_velocity",
+    "0",
+    false,
+    false,
+    "Debug: log FpbBody view angular velocity once per frame",
+    0,
+    1
+)
 
 ---@param config FpbBodyConfig
 ---@param handBoneSet FpbHandBoneSet
@@ -21,6 +39,14 @@ function FpbBody.new(config, handBoneSet)
         _callbackId = nil,
         _parkPosition = nil,
         _handBoneSet = handBoneSet,
+        _lastTransformAngles = nil,
+        _lastTransformFrame = nil,
+        _lastTransformTime = nil,
+        _angularVelocityYaw = 0,
+        _angularVelocityPitch = 0,
+        _angularVelocityRoll = 0,
+        _angularVelocityDirection = 0,
+        _playerBoneMatrix = Matrix(),
     }, FpbBody)
 end
 
@@ -47,18 +73,19 @@ function FpbBody:_BuildBonePositions(body, boneCount)
     local playerBoneCount = ply:GetBoneCount()
     local count = math.min(boneCount, playerBoneCount)
 
-    for i = 0, count - 1 do
-        local bodyMatrix = body:GetBoneMatrix(i)
-        local playerMatrix = ply:GetBoneMatrix(i)
+    local playerBoneMatrix = self._playerBoneMatrix
 
-        if bodyMatrix and playerMatrix then
+    for i = 0, count - 1 do
+        local bodyBoneMatrix = body:GetBoneMatrix(i)
+        if bodyBoneMatrix then
             if handBones and handBones[i] then
-                bodyMatrix:SetTranslation(hidePosition)
+                bodyBoneMatrix:SetTranslation(hidePosition)
             else
-                bodyMatrix:SetTranslation(playerMatrix:GetTranslation())
-                bodyMatrix:SetAngles(playerMatrix:GetAngles())
+                ply:CopyBoneMatrix(i, playerBoneMatrix)
+                bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
+                bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
             end
-            body:SetBoneMatrix(i, bodyMatrix)
+            body:SetBoneMatrix(i, bodyBoneMatrix)
         end
     end
 end
@@ -72,6 +99,13 @@ function FpbBody:_Destroy()
     self._model = nil
     self._callbackId = nil
     self._parkPosition = nil
+    self._lastTransformAngles = nil
+    self._lastTransformFrame = nil
+    self._lastTransformTime = nil
+    self._angularVelocityYaw = 0
+    self._angularVelocityPitch = 0
+    self._angularVelocityRoll = 0
+    self._angularVelocityDirection = 0
 end
 
 ---@param ply Player
@@ -129,11 +163,69 @@ function FpbBody:Clear()
     self:_Destroy()
 end
 
+--- Samples the rendered view rotation once per frame and stores angular
+--- velocities in degrees per second. This is diagnostic data for future Body
+--- compensation; it does not alter the view or the body pose.
+---@param angles Angle
+function FpbBody:_UpdateAngularVelocity(angles)
+    local frame = FrameNumber()
+    if frame == self._lastTransformFrame then return end
+
+    local now = RealTime()
+    local previousAngles = self._lastTransformAngles
+    local previousTime = self._lastTransformTime
+
+    self._lastTransformFrame = frame
+    self._lastTransformAngles = Angle(angles)
+    self._lastTransformTime = now
+
+    if not previousAngles or not previousTime then
+        self._angularVelocityYaw = 0
+        self._angularVelocityPitch = 0
+        self._angularVelocityRoll = 0
+        self._angularVelocityDirection = 0
+        return
+    end
+
+    local dt = now - previousTime
+    if dt <= 0 then return end
+
+    local yawDelta = math.AngleDifference(angles.y, previousAngles.y)
+    local pitchDelta = math.AngleDifference(angles.p, previousAngles.p)
+    local rollDelta = math.AngleDifference(angles.r, previousAngles.r)
+    local directionDelta = math.deg(math.acos(math.Clamp(
+        previousAngles:Forward():Dot(angles:Forward()),
+        -1,
+        1
+    )))
+
+    self._angularVelocityYaw = yawDelta / dt
+    self._angularVelocityPitch = pitchDelta / dt
+    self._angularVelocityRoll = rollDelta / dt
+    self._angularVelocityDirection = directionDelta / dt
+
+    if debugAngularVelocityConVar:GetBool() then
+        print(string.format(
+            "[FPB][angvel] frame=%d dt=%.2fms dirDelta=%.3f dirVel=%.1f deg/s (%.2f deg/15ms) yawVel=%.1f pitchVel=%.1f rollVel=%.1f deg/s",
+            frame,
+            dt * 1000,
+            directionDelta,
+            self._angularVelocityDirection,
+            self._angularVelocityDirection * 0.015,
+            self._angularVelocityYaw,
+            self._angularVelocityPitch,
+            self._angularVelocityRoll
+        ))
+    end
+end
+
 ---@param origin Vector
 ---@param angles Angle
 function FpbBody:SetTransform(origin, angles)
     local entity = self:Get()
     if not entity then return end
+
+    self:_UpdateAngularVelocity(angles)
 
     entity:SetPos(origin)
     entity:SetAngles(Angle(0, angles.y, 0))
