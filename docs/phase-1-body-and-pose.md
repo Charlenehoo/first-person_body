@@ -23,7 +23,6 @@
   - 调用 `ply:SetupBones()` 刷新玩家骨骼矩阵；
   - 按骨名把 Body 骨骼索引映射到 Player 骨骼索引并缓存；
   - 把玩家每根对应骨骼的平移与角度复制到 Body；
-  - 对平移应用参考实现的 `forward` 偏移；
   - 通过 `SetBoneMatrix` 写回 Body。
 - 模型变化时销毁旧 Body 并重新创建。
 - 在 `RenderScene` 中更新 Body 实体位置和朝向。
@@ -49,28 +48,38 @@ lua/
   autorun/client/
     first-person_body.lua          -- 唯一的启动入口，只负责加载模块与注册 hook
   first_person_body/client/
-    config.lua                     -- 第一阶段可调参数
-    bones.lua                      -- 骨名映射与按模型对缓存
-    pose.lua                       -- forward 计算与 BuildBonePositions 姿势复制
-    body.lua                       -- Body 创建、查找、模型变化重建、清理
-    sync.lua                       -- RenderScene 中更新实体位置与朝向
-    eye_origin.lua                 -- eyes 附件位置查询与按模型缓存
-    calc_view.lua                  -- CalcView：移动相机 + Facepunch 视图调用链
-    view_model_view.lua            -- CalcViewModelView：移动 viewmodel + Facepunch 调用链
+    config.lua                     -- App 组合配置；拆分为 BodyConfig / CameraConfig
+    body/
+      body.lua                     -- Body 创建、查找、更新变换、模型变化重建、清理
+      bones.lua                    -- 骨名映射缓存与 BuildBonePositions 骨骼同步
+    camera/
+      eye_origin.lua               -- eyes 附件位置查询与按模型缓存
+      calc_view.lua                -- CalcView：移动相机 + Facepunch 视图调用链
+      view_model_view.lua          -- CalcViewModelView：移动 viewmodel + Facepunch 调用链
 ```
 
 各模块通过 `include` 返回一个 class 表，实例由 metatable + `__index` 实现：
 
 - `FirstPersonBodyConfig.new()` → `FirstPersonBodyConfig`
 - `Bones.new()` → `Bones`
-- `Pose.new(config, bones)` → `Pose`
-- `Body.new(config, pose)` → `Body`
-- `Sync.new(config)` → `Sync`
-- `EyeOrigin.new(config)` → `EyeOrigin`
+- `Body.new(config.Body, bones)` → `Body`
+- `EyeOrigin.new(config.Camera)` → `EyeOrigin`
 - `CalcView.new(eyeOrigin)` → `CalcView`
 - `ViewModelView.new(eyeOrigin)` → `ViewModelView`
 
 启动入口用 `FirstPersonBody.new()` 创建应用实例并注入依赖。全局只暴露这个 `FirstPersonBody` 实例。
+
+### 子模块边界
+
+- `body/` 只负责 Body 的增删改查与骨架同步，不引用 Camera、CalcView 或 RenderScene。
+  - `Body:Ensure` / `Body:Get` / `Body:Clear` 负责实体生命周期。
+  - `Bones` 负责骨名映射与 `BuildBonePositions` 回调。
+  - `Body:SetTransform(origin, yaw)` 只接受外部传入的变换，不关心它来自哪里。
+- `camera/` 只负责 `CalcView` / `CalcViewModelView` 与眼睛附件原点查询，不引用 Body 或 Bones。
+- 启动入口的 `FirstPersonBody` 类是唯一的组合层：
+  - 它在 `Think` 中调用 `Body:Ensure`。
+  - 它在 `RenderScene` 中把场景原点与 yaw 交给 `Body:SetTransform`。
+  - 它把 `CalcView` / `CalcViewModelView` 的返回值交回引擎。
 
 ## 新接口
 
@@ -86,18 +95,14 @@ lua/
 | 字段 | 默认值 | 说明 |
 |---|---:|---|
 | `Enabled` | `true` | 是否启用 Body 创建、骨骼同步与相机/viewmodel 调整；关闭时相关 hooks 返回 `nil`，交回默认实现 |
-| `ForwardDistance` | `14` | 骨骼平移在相机 yaw 平面内向前偏移的距离 |
-| `SideOffset` | `0` | 骨骼平移在相机右方向的偏移，正值向左侧偏移以对齐参考公式 |
-| `ViewForwardOffset` | `40` | Body 实体原点相对相机的向前偏移 |
-| `ViewUpOffset` | `24` | Body 实体原点相对相机的向上偏移 |
-| `EyeAttachment` | `"eyes"` | 用于替换相机原点的玩家附件名 |
-| `RenderBoundsMin` | `Vector(-1024, -1024, -1024)` | 防剔除的渲染包围盒 |
-| `RenderBoundsMax` | `Vector(1024, 1024, 1024)` | 防剔除的渲染包围盒 |
+| `Body.RenderBoundsMin` | `Vector(-1024, -1024, -1024)` | 防剔除的渲染包围盒 |
+| `Body.RenderBoundsMax` | `Vector(1024, 1024, 1024)` | 防剔除的渲染包围盒 |
+| `Camera.EyeAttachment` | `"eyes"` | 用于替换相机原点的玩家附件名 |
 
 ### Hook ID
 
 - `FirstPersonBody.EnsureBody`（`Think`）：检查 LocalPlayer 与模型，按需创建/重建 Body。
-- `FirstPersonBody.SyncBody`（`RenderScene`）：每帧更新 Body 实体位置与朝向。
+- `FirstPersonBody.SyncBody`（`RenderScene`）：组合层把场景原点与 yaw 交给 `Body:SetTransform`。
 - `FirstPersonBody.CalcView`（`CalcView`）：以 eyes 附件位置为相机原点，并执行 Facepunch 视图链。
 - `FirstPersonBody.CalcViewModelView`（`CalcViewModelView`）：以同一次相机偏移修正 viewmodel 位置，并执行 Facepunch viewmodel 链。
 
@@ -109,6 +114,7 @@ lua/
 4. 不提供 CVar 和设置菜单；参数通过 `FirstPersonBody.Config` 调整。
 5. 不处理第三人称、死亡、载具等情况；这些抑制逻辑属于后续阶段。
 6. `CalcView` 返回的相机原点不再是原始 `EyePos`，而是 `eyes` 附件位置；射击射线与视觉原点的一致性不在本模块范围。
+7. 不再使用参考实现的骨骼偏移与 Body 实体偏移；避免穿模改由移动相机承担，Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 
 ## 游戏内验证
 
@@ -119,7 +125,7 @@ lua/
 3. 查看 `lua_run print(FirstPersonBody:GetBody():GetModel())`，应与当前玩家模型一致。
 4. 控制台执行 `lua_run FirstPersonBody:ClearBody()`，下一帧 Body 应自动重建。
 5. 切换玩家模型，旧 Body 应被移除，新 Body 应使用新模型。
-6. 调整 `FirstPersonBody.Config.ForwardDistance` 或 `Enabled` 后，下一帧应体现修改。
+6. 调整 `FirstPersonBody.Config.Enabled` 后，下一帧应体现修改。
 7. 使用带自定义 `WEAPON:CalcView` 的武器时，视图应同时保留武器调整与 eyes 附件相机修正。
 
 已知的预期现象（第一阶段按设计不处理）：
