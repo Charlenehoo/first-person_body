@@ -2,6 +2,7 @@ if not CLIENT then return end
 
 local HOOK_PREFIX = "FirstPersonBody."
 local HAND_BONE_VISIBILITY_EVENT = "FirstPersonBody.HandBoneVisibilityChanged"
+local FIRST_PERSON_ACTIVE_EVENT = "FirstPersonBody.FirstPersonActiveChanged"
 
 -- Composition root: the only place that knows both the Body and Camera submodules.
 -- Lua refresh leaves the previous application instance and its clientside body alive.
@@ -32,6 +33,7 @@ local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_stat
 ---@field private _aimCompensation FpbAimCompensation
 ---@field private _viewState FpbViewState
 ---@field private _handBonesHidden boolean|nil
+---@field private _firstPersonActive boolean|nil
 local App = {}
 App.__index = App
 
@@ -54,6 +56,7 @@ function App.new()
         _aimCompensation = aimCompensation,
         _viewState = viewState,
         _handBonesHidden = nil,
+        _firstPersonActive = nil,
     }, App)
 end
 
@@ -66,6 +69,16 @@ end
 ---@field previousHands Entity|nil Previous FpbHands entity; still valid during the callback on vehicle entry.
 ---@field source Entity|nil Entity whose hand wounds should be remapped away from.
 ---@field target Entity|nil Entity that now owns the visible hand representation.
+
+---@class FpbFirstPersonActiveChange
+---@field player Player|nil Local player for the state transition.
+---@field active boolean New first-person active state.
+---@field previousActive boolean Previous first-person active state.
+---@field body Entity|nil New FpbBody when active; nil on deactivation.
+---@field hands Entity|nil New FpbHands when active; nil on deactivation.
+---@field previousBody Entity|nil Old FpbBody, still valid during the callback.
+---@field previousHands Entity|nil Old FpbHands, still valid during the callback.
+---@field target Entity|nil Primary new target: player on deactivation, Body on activation.
 
 --- Returns true when the local player should render and control the
 --- first-person Body/Hands. Death, observer mode, ragdolls and third-person
@@ -90,15 +103,78 @@ function App:IsFirstPersonActive(ply)
     return true
 end
 
---- Applies vehicle-driven hand-bone visibility changes and emits
---- FirstPersonBody.HandBoneVisibilityChanged after the new representation is
---- ready. On vehicle entry the old FpbHands is still valid for the duration of
---- the callback and is cleared after the hook returns. Death/observer/third-
---- person suppression clears the entities without emitting this event.
+--- Handles first-person activity transitions and vehicle-driven hand-bone
+--- visibility changes. Deactivation emits FirstPersonBody.FirstPersonActiveChanged
+--- before old Body/Hands are cleared; activation prepares new Body/Hands before
+--- emitting. Vehicle hand visibility changes emit
+--- FirstPersonBody.HandBoneVisibilityChanged with the same "old entities remain
+--- valid during the callback" guarantee.
 ---@param ply Player|nil
-function App:UpdateHandBoneMode(ply)
-    if not IsValid(ply) or not self:IsFirstPersonActive(ply) then
+function App:UpdateRepresentation(ply)
+    if not IsValid(ply) then
+        self._firstPersonActive = nil
         self._handBonesHidden = nil
+        return
+    end
+
+    local active = self:IsFirstPersonActive(ply)
+    local previousActive = self._firstPersonActive
+    self._firstPersonActive = active
+
+    if not active then
+        self._handBonesHidden = nil
+
+        if previousActive == true then
+            local previousBody = self._body:Get()
+            local previousHands = self._hands:Get()
+            if IsValid(previousBody) then previousBody:SetNoDraw(true) end
+            if IsValid(previousHands) then previousHands:SetNoDraw(true) end
+
+            hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
+                player = ply,
+                active = false,
+                previousActive = true,
+                body = nil,
+                hands = nil,
+                previousBody = previousBody,
+                previousHands = previousHands,
+                target = ply,
+            })
+        end
+
+        -- Deactivation cleanup happens only after the event callback returns.
+        self._body:Clear()
+        self._hands:Clear()
+        return
+    end
+
+    if previousActive ~= true then
+        -- Activation: prepare the new Body/Hands before notifying consumers.
+        self._handBonesHidden = nil
+        local hidden = not ply:InVehicle()
+        self._body:SetHideHandBones(hidden)
+        self._handBonesHidden = hidden
+
+        local body = self._body:Ensure(ply)
+        local hands = nil
+        if hidden then
+            hands = self._hands:Ensure(ply)
+        else
+            self._hands:Clear()
+        end
+
+        if previousActive ~= nil then
+            hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
+                player = ply,
+                active = true,
+                previousActive = false,
+                body = body,
+                hands = hands,
+                previousBody = nil,
+                previousHands = nil,
+                target = body,
+            })
+        end
         return
     end
 
@@ -187,6 +263,26 @@ function App:IsHandBone(ent, bone)
     return self._handBoneSet:IsHandBone(ent, bone)
 end
 
+--- Returns true when `bone` belongs to the static FPB arm/hand boundary on
+--- `ent`'s own model skeleton, regardless of first-person active state, vehicle
+--- state, Config.Enabled, or whether Body/Hands entities exist.
+---
+--- Use this when recording/filtering impacts on the Body model and a later
+--- representation switch may occur. Use IsHandBone for "currently map to
+--- FpbHands vs FpbBody" decisions. Invalid inputs return false and the query
+--- never exposes the internal cache table.
+---
+--- Example:
+--- ```lua
+--- local isHand = FirstPersonBody:IsHandBoneStatic(LocalPlayer(), "ValveBiped.Bip01_L_Hand")
+--- ```
+---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
+---@param bone integer|string Bone index, or a bone name resolved on `ent`.
+---@return boolean
+function App:IsHandBoneStatic(ent, bone)
+    return self._handBoneSet:IsHandBone(ent, bone)
+end
+
 function App:ClearBody()
     self._body:Clear()
 end
@@ -198,12 +294,13 @@ end
 function App:EnsureBody()
     local ply = LocalPlayer()
     if not IsValid(ply) then
+        self._firstPersonActive = nil
         self._handBonesHidden = nil
         self._body:Clear()
         return
     end
 
-    self:UpdateHandBoneMode(ply)
+    self:UpdateRepresentation(ply)
 
     if not self:IsFirstPersonActive(ply) then
         self._body:Clear()
@@ -216,12 +313,13 @@ end
 function App:EnsureHands()
     local ply = LocalPlayer()
     if not IsValid(ply) then
+        self._firstPersonActive = nil
         self._handBonesHidden = nil
         self._hands:Clear()
         return
     end
 
-    self:UpdateHandBoneMode(ply)
+    self:UpdateRepresentation(ply)
 
     if not self:IsFirstPersonActive(ply) or ply:InVehicle() then
         self._hands:Clear()
