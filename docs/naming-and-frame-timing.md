@@ -75,7 +75,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 | Body 姿势 | `ply` 的同索引骨骼矩阵 |
 | Body 的 arm/hand park 位置 | `RenderScene` 传入的最终 `origin` 与 `angles`：`origin - angles:Forward() * 32` |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
-| FOV 一致性 | `FpbFovSync` |
+| FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
 
 ## 3. 每帧数据时序
 
@@ -162,6 +162,17 @@ Render Hook Order（主渲染）
 4. **Think 与 CreateMove 不保证同一 tick 内只调用一次**
 
    `Think` / `CreateMove` 的调用次数由客户端帧循环决定。`FpbBody:Ensure` 与 `FpbHands:Ensure` 都是幂等检查；CreateMove 会更新角度状态，不依赖 CreateMove 在 Think 之后立即执行。当前实现没有在 CreateMove 中创建/销毁实体。
+
+### 4.3 ARC9 viewmodel FOV
+
+ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()`。因此仅同步 cvar 时，世界渲染的 `FpbHands` 与 ARC9 原生 viewmodel pass 会使用不同 FOV，画面上表现为稳定偏移。
+
+`FpbFovSync:SyncActiveWeapon` 对当前 ARC9 武器保存并临时包装 `GetViewModelFOV()`，让它返回当前帧 `FpbViewState:GetFov()`（最终 CalcView 的主视图 FOV；腰射时等于 `fov_desired`，ADS 时跟随缩放）。切换武器或 Shutdown 时恢复原函数。
+
+调试 convar（默认 0，不存档）：
+
+- `fpb_debug_native_camera_origin`：让 `FpbCameraOrigin` 返回原生 `ply:EyePos()`，用于隔离相机原点偏移
+- `fpb_debug_viewmodel_state`：每秒输出主视图/viewmodel FOV 以及 `FpbViewState` 与引擎 eye 参数的差值
 
 ## 5. 一句话总结
 
