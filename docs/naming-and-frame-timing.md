@@ -68,6 +68,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 | 概念 | 唯一来源 |
 |---|---|
 | 相机角度状态 | `FpbAimCompensation._cameraAngles` |
+| 手骨边界 | `FpbHandBoneSet`（`body/fpb_hand_bones.lua` 的 `HAND_BONE_ROOT_NAMES` + 子树闭包） |
 | 相机原点 | `FpbCameraOrigin:Get(ply, cameraAngles)` |
 | 最终 CalcView 姿态 | `FpbViewState`（由 `FpbCalcView` 在 `GM:CalcView` 返回后写入） |
 | 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |

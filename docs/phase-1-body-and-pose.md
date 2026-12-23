@@ -34,7 +34,7 @@
 
 - `Body_Shadow_1..4`、阴影与 `cl_drawownshadow` 兼容。
 - `Body_NoDraw` 的 idle 姿势混合与蹲跳平滑。
-- 头、颈、hair、手臂/手的 park（隐藏）。
+- 头、颈、hair 的 park（它们保持可见）。
 - 手部兼容与 viewmodel 武器列表。
 - 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
 - 载具、VR、观察者、布娃娃、俯卧、死亡等状态抑制。
@@ -108,7 +108,7 @@ lua/
 
 1. 不写 `ply.Body`，也不创建 `Body_NoDraw` / `Body_Shadow_*`。
 2. 不因动画序列变化重建，仅模型变化时重建。
-3. 不 park 头、颈、hair、手臂，也不做 `Body_NoDraw` 姿势混合；头部遮挡问题改为通过移动相机到 `eyes` 附件解决。
+3. park 手臂/手骨，不 park 头、颈、hair，也不做 `Body_NoDraw` 姿势混合；头部遮挡问题改为通过移动相机到 `eyes` 附件解决。
 4. 不提供 CVar 和设置菜单；参数通过 `FirstPersonBody.Config` 调整。
 5. 不处理第三人称、死亡、载具等情况；这些抑制逻辑属于后续阶段。
 6. `CalcView` 返回的相机原点不再是原始 `EyePos`，而是 `eyes` 附件位置；射击射线与视觉原点的一致性不在本模块范围。

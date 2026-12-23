@@ -7,8 +7,10 @@
 
 ## MVP 结论
 
-- **用移动相机代替移动头**：不 park 头、颈、hair、手臂，也不做 `Body_NoDraw` 姿势混合。
-  `CalcView` 直接把相机原点设置到玩家的 `eyes` 附件，解决头遮挡相机和穿模问题。
+- **用移动相机代替移动头**：手臂/手骨 park 到镜头后方；头、颈、hair 保持可见，不做
+  `Body_NoDraw` 姿势混合。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，
+  解决头遮挡相机和穿模问题。手臂/手骨边界由 `body/fpb_hand_bones.lua` 的 SSOT 定义，
+  park 与公共 `IsHandBone` API 共用同一份定义。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
@@ -46,8 +48,9 @@ lua/
 - Body 自己持有 `BuildBonePositions` 回调；回调 ID 保存在 Body 实例的 `_callbackId`，
   不向 `Entity` 注入自定义字段。
 - **同模型、同骨骼索引直接同步**：假设 Body 与 Player 同模型时，同一索引就是同一骨骼，
-  因此直接按相同索引复制骨骼矩阵；不再有 `Bones` 模块、骨名映射或缓存。
-- 公开方法：`Body.new(config.Body)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, yaw)`。
+  因此直接按相同索引复制骨骼矩阵。手臂/手骨的 park 集合不是按索引硬编码，而是由
+  [手骨边界 SSOT](hand-bone-ssot.md) 中定义的根骨名及其子树按模型缓存。
+- 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera
 
@@ -91,6 +94,8 @@ lua/
 
 ```lua
 FirstPersonBody:GetBody()
+FirstPersonBody:GetHands()
+FirstPersonBody:IsHandBone(ent, bone) -- 查询 ent 模型上的手臂/手骨边界
 FirstPersonBody:ClearBody()
 FirstPersonBody:Shutdown()
 FirstPersonBody.Config
@@ -98,7 +103,7 @@ FirstPersonBody.Config
 
 ## 暂不实现
 
-- 阴影、`Body_NoDraw` 混合、头/手 park、手部兼容。
+- 阴影、`Body_NoDraw` 混合、头/颈/hair park。
 - 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
 - 载具、VR、观察者、布娃娃、死亡等状态抑制。
 - 第三方 addon 兼容、UI、本地化与性能微优化。
