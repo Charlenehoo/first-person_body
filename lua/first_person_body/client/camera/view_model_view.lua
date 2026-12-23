@@ -12,8 +12,10 @@ function ViewModelView.new(eyeOrigin)
     }, ViewModelView)
 end
 
---- Mirrors the Facepunch base GM:CalcViewModelView chain while using the same
---- shifted eye origin as CalcView. Both weapon viewmodel callbacks are called.
+--- Applies the same eye-origin shift as CalcView, then calls the active
+--- gamemode's GM:CalcViewModelView with the shifted positions. This keeps the
+--- Facepunch base viewmodel chain (GetViewModelPosition / CalcViewModelView)
+--- and any gamemode override intact without duplicating the base logic here.
 ---@param wep Weapon
 ---@param vm Entity
 ---@param oldEyePos Vector
@@ -40,35 +42,17 @@ function ViewModelView:Calculate(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
         end
     end
 
-    local vmOrigin = Vector(currentEyePos)
-    local vmAngles = Angle(eyeAng)
+    local gamemode = gmod.GetGamemode()
+    if not gamemode then return end
 
-    local getViewModelPosition = wep.GetViewModelPosition
-    if getViewModelPosition then
-        local pos, ang = getViewModelPosition(
-            wep,
-            Vector(currentEyePos),
-            Angle(eyeAng)
-        )
-        vmOrigin = pos or vmOrigin
-        vmAngles = ang or vmAngles
-    end
-
-    local calcViewModelView = wep.CalcViewModelView
-    if calcViewModelView then
-        local pos, ang = calcViewModelView(
-            wep,
-            vm,
-            Vector(currentOldEyePos),
-            Angle(oldEyeAng),
-            Vector(currentEyePos),
-            Angle(eyeAng)
-        )
-        vmOrigin = pos or vmOrigin
-        vmAngles = ang or vmAngles
-    end
-
-    return vmOrigin, vmAngles
+    return gamemode:CalcViewModelView(
+        wep,
+        vm,
+        currentOldEyePos,
+        oldEyeAng,
+        currentEyePos,
+        eyeAng
+    )
 end
 
 return ViewModelView

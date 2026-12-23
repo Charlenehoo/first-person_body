@@ -12,10 +12,10 @@ function CalcView.new(eyeOrigin)
     }, CalcView)
 end
 
---- Mirrors the Facepunch base GM:CalcView chain, with the camera origin first
---- moved to the player's eyes attachment. The vehicle / drive / player class /
---- weapon view callbacks are still called in the same order as the base
---- gamemode.
+--- The camera origin is moved to the player's eyes attachment, then the
+--- active gamemode's GM:CalcView is called with that origin. This keeps the
+--- Facepunch base CalcView chain (vehicle / drive / player class / weapon)
+--- and any gamemode override intact without duplicating the base logic here.
 ---@param ply Player
 ---@param origin Vector
 ---@param angles Angle
@@ -24,55 +24,15 @@ end
 ---@param zfar number
 ---@return CamData|nil
 function CalcView:Calculate(ply, origin, angles, fov, znear, zfar)
-    ---@type CamData
-    local view = {
-        origin = origin,
-        angles = angles,
-        fov = fov,
-        znear = znear,
-        zfar = zfar,
-        drawviewer = false,
-    }
-
     -- This is the MVP camera shift: instead of parking the head behind the
     -- camera, move the camera to the eyes attachment.
     local eyeOrigin = self._eyeOrigin:Get(ply)
-    if eyeOrigin then
-        view.origin = eyeOrigin
-    end
+    local viewOrigin = eyeOrigin or origin
 
-    local vehicle = ply:GetVehicle()
-    if IsValid(vehicle) then
-        return hook.Run("CalcVehicleView", vehicle, ply, view)
-    end
+    local gamemode = gmod.GetGamemode()
+    if not gamemode then return nil end
 
-    if drive.CalcView(ply, view) then
-        return view
-    end
-
-    player_manager.RunClass(ply, "CalcView", view)
-
-    local weapon = ply:GetActiveWeapon()
-    if IsValid(weapon) then
-        local func = weapon.CalcView
-        if func then
-            -- The copies keep the weapon callback from mutating our view table's
-            -- backing objects before it returns.
-            local newOrigin, newAngles, newFov = func(
-                weapon,
-                ply,
-                Vector(view.origin),
-                Angle(view.angles),
-                view.fov
-            )
-
-            view.origin = newOrigin or view.origin
-            view.angles = newAngles or view.angles
-            view.fov = newFov or view.fov
-        end
-    end
-
-    return view
+    return gamemode:CalcView(ply, viewOrigin, angles, fov, znear, zfar)
 end
 
 return CalcView
