@@ -14,6 +14,7 @@
 ---@field private _playerBoneMatrix VMatrix
 ---@field private _syncBoneIndices integer[]|nil
 ---@field private _hideHandBones boolean
+---@field private _manipulatedHandBones table<integer, boolean>|nil
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
@@ -47,28 +48,37 @@ function FpbBody.new(config, handBoneSet)
         _playerBoneMatrix = Matrix(),
         _syncBoneIndices = nil,
         _hideHandBones = true,
+        _manipulatedHandBones = nil,
     }, FpbBody)
 end
 
---- Applies the current hand visibility mode to the Body. Normal first-person
---- mode hides hand/arm vertices with NaN scale; vehicle mode restores normal
---- scale so the Body's copied arm bones can be used as the visible arms.
+--- Applies the current hand visibility mode to the Body. The hidden set is
+--- the closed Body arm subtree derived from the Hands skeleton; when Hands is
+--- not active the whole Body arm region is restored and left visible.
 ---@param body Entity
 function FpbBody:_ApplyHandBoneVisibility(body)
-    local handBones = self._handBoneSet:GetBoneSet(body)
+    local previous = self._manipulatedHandBones
+    if previous then
+        local normal = Vector(1, 1, 1)
+        for bone in pairs(previous) do
+            body:ManipulateBoneScale(bone, normal)
+        end
+        self._manipulatedHandBones = nil
+    end
+
+    if not self._hideHandBones then return end
+
+    local handBones = self._handBoneSet:GetHiddenBoneSet(body)
     if not handBones then return end
 
-    local scale
-    if self._hideHandBones then
-        local nan = 0 / 0
-        scale = Vector(nan, nan, nan)
-    else
-        scale = Vector(1, 1, 1)
-    end
-
+    local nan = 0 / 0
+    local nanScale = Vector(nan, nan, nan)
+    local applied = {}
     for bone in pairs(handBones) do
-        body:ManipulateBoneScale(bone, scale)
+        body:ManipulateBoneScale(bone, nanScale)
+        applied[bone] = true
     end
+    self._manipulatedHandBones = applied
 end
 
 ---@param body Entity
@@ -86,10 +96,10 @@ function FpbBody:_BuildBonePositions(body, boneCount)
     local count = math.min(boneCount, ply:GetBoneCount())
     local updateIndices = self._syncBoneIndices
     if not updateIndices then
-        -- Compute the sync index list for the current mode. Normal mode skips
-        -- hidden hand bones; vehicle mode includes every bone.
+        -- Compute the sync index list for the current mode. Hidden mode skips
+        -- the derived Body arm subtree; visible mode includes every bone.
         updateIndices = {}
-        local handBones = self._hideHandBones and self._handBoneSet:GetBoneSet(body) or nil
+        local handBones = self._hideHandBones and self._handBoneSet:GetHiddenBoneSet(body) or nil
         for i = 0, count - 1 do
             if not (handBones and handBones[i]) then
                 updateIndices[#updateIndices + 1] = i
@@ -120,6 +130,7 @@ function FpbBody:_Destroy()
     self._model = nil
     self._callbackId = nil
     self._syncBoneIndices = nil
+    self._manipulatedHandBones = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
     self._lastTransformTime = nil

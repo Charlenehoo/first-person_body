@@ -34,6 +34,67 @@ local function FormatMaxAngleDelta(angA, angB)
     )
 end
 
+local function FormatNameSet(set)
+    if not set then return "nil" end
+    local names = {}
+    for name in pairs(set) do names[#names + 1] = name end
+    table.sort(names)
+    return table.concat(names, ",")
+end
+
+concommand.Add("fpb_debug_hand_boundary", function()
+    local fpb = FirstPersonBody
+    local ply = LocalPlayer()
+    local set = fpb and fpb._handBoneSet
+    if not (set and set.GetMappingInfo and IsValid(ply)) then
+        print("[FPB][HandBoundary] unavailable")
+        return
+    end
+
+    local info = set:GetMappingInfo(ply)
+    if not info then
+        print("[FPB][HandBoundary] no mapping info")
+        return
+    end
+
+    print(string.format(
+        "[FPB][HandBoundary] valid=%s reason=%s handsModel=%s bodyModel=%s topologyMatches=%s",
+        tostring(info.valid),
+        tostring(info.reason),
+        tostring(info.handsModel),
+        tostring(info.bodyModel),
+        tostring(info.topologyMatches)
+    ))
+    if not info.valid then return end
+
+    local sizes = info.branchSizes or {}
+    print(string.format(
+        "[FPB][HandBoundary] branches=%d left=%s right=%s hidden=%d region=%d mappable=%d bodyExclusive=%d handsExclusive=%d",
+        #(info.branches or {}),
+        tostring(sizes[1]),
+        tostring(sizes[2]),
+        table.Count and table.Count(info.hiddenSet or {}) or 0,
+        table.Count and table.Count(info.regionNames or {}) or 0,
+        table.Count and table.Count(info.mappableNames or {}) or 0,
+        table.Count and table.Count(info.bodyExclusiveNames or {}) or 0,
+        table.Count and table.Count(info.handsExclusiveNames or {}) or 0
+    ))
+
+    for i, branch in ipairs(info.branches or {}) do
+        print(string.format(
+            "[FPB][HandBoundary] branch%d root=%s size=%d boundaries=%s",
+            i,
+            tostring(branch.rootName),
+            branch.size or 0,
+            table.concat(branch.boundaryNames or {}, ",")
+        ))
+    end
+
+    print("[FPB][HandBoundary] mappable=" .. FormatNameSet(info.mappableNames))
+    print("[FPB][HandBoundary] bodyExclusive=" .. FormatNameSet(info.bodyExclusiveNames))
+    print("[FPB][HandBoundary] handsExclusive=" .. FormatNameSet(info.handsExclusiveNames))
+end)
+
 concommand.Add("fpb_debug_hand_bones", function()
     pending = true
     print("[FPB][debug] hand bone dump queued; it will print on the next PostDrawPlayerHands call")

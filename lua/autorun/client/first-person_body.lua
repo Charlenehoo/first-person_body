@@ -41,7 +41,7 @@ App.__index = App
 function App.new()
     local config = FpbConfigClass.new()
     local viewState = FpbViewStateClass.new()
-    local handBoneSet = FpbHandBoneSetClass.new()
+    local handBoneSet = FpbHandBoneSetClass.new(FpbHandsClass.MODEL)
     local eyeOrigin = FpbCameraOriginClass.new(config.Camera)
     local aimCompensation = FpbAimCompensationClass.new(viewState)
 
@@ -58,6 +58,40 @@ function App.new()
         _handBonesHidden = nil,
         _firstPersonActive = nil,
     }, App)
+end
+
+--- Feeds the live FpbHands skeleton into the topology resolver and returns the
+--- Hands entity unchanged.
+---@param hands Entity|nil
+---@return Entity|nil
+function App:CacheHandsTopology(hands)
+    if IsValid(hands) then
+        self._handBoneSet:RegisterHandsEntity(hands)
+    end
+    return hands
+end
+
+--- Ensures a usable Hands provider for the current on-foot first-person state.
+--- The returned hidden flag is true only when a valid Body/Hands topology
+--- mapping exists. On an unsupported model pair FpbHands is cleared and the
+--- Body remains fully visible rather than duplicating the arms.
+---@param ply Player
+---@return Entity|nil hands
+---@return boolean hidden
+function App:EnsureActiveHands(ply)
+    local hands = self._hands:Ensure(ply)
+    if hands then
+        self:CacheHandsTopology(hands)
+    end
+
+    if hands and self._handBoneSet:GetMapping(ply) then
+        return hands, true
+    end
+
+    if hands then
+        self._hands:Clear()
+    end
+    return nil, false
 end
 
 ---@class FpbHandBoneVisibilityChange
@@ -103,12 +137,12 @@ function App:IsFirstPersonActive(ply)
     return true
 end
 
---- Handles first-person activity transitions and vehicle-driven hand-bone
---- visibility changes. Deactivation emits FirstPersonBody.FirstPersonActiveChanged
---- before old Body/Hands are cleared; activation prepares new Body/Hands before
---- emitting. Vehicle hand visibility changes emit
---- FirstPersonBody.HandBoneVisibilityChanged with the same "old entities remain
---- valid during the callback" guarantee.
+--- Handles first-person activity transitions and Hands-provider visibility
+--- changes (vehicle state, Hands availability, or mapping validity).
+--- Deactivation emits FirstPersonBody.FirstPersonActiveChanged before old
+--- Body/Hands are cleared; activation prepares new Body/Hands before emitting.
+--- Provider changes emit FirstPersonBody.HandBoneVisibilityChanged with the
+--- same "old entities remain valid during the callback" guarantee.
 ---@param ply Player|nil
 function App:UpdateRepresentation(ply)
     if not IsValid(ply) then
@@ -151,17 +185,18 @@ function App:UpdateRepresentation(ply)
     if previousActive ~= true then
         -- Activation: prepare the new Body/Hands before notifying consumers.
         self._handBonesHidden = nil
-        local hidden = not ply:InVehicle()
-        self._body:SetHideHandBones(hidden)
+
+        local hands, hidden
+        if ply:InVehicle() then
+            self._hands:Clear()
+            hands, hidden = nil, false
+        else
+            hands, hidden = self:EnsureActiveHands(ply)
+        end
         self._handBonesHidden = hidden
+        self._body:SetHideHandBones(hidden)
 
         local body = self._body:Ensure(ply)
-        local hands = nil
-        if hidden then
-            hands = self._hands:Ensure(ply)
-        else
-            self._hands:Clear()
-        end
 
         if previousActive ~= nil then
             hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
@@ -178,7 +213,16 @@ function App:UpdateRepresentation(ply)
         return
     end
 
-    local hidden = not ply:InVehicle()
+    local inVehicle = ply:InVehicle()
+    local hands
+    local hidden
+    if inVehicle then
+        hands = self._hands:Get()
+        hidden = false
+    else
+        hands, hidden = self:EnsureActiveHands(ply)
+    end
+
     local previousHidden = self._handBonesHidden
     self._handBonesHidden = hidden
 
@@ -190,8 +234,7 @@ function App:UpdateRepresentation(ply)
     local body = self._body:Get()
 
     if hidden then
-        -- Leaving a vehicle: recreate FpbHands first so the event target exists.
-        local hands = self._hands:Ensure(ply)
+        -- Hands became the active provider (vehicle exit or hands appearing).
         self._body:SetHideHandBones(true)
         hook.Run(HAND_BONE_VISIBILITY_EVENT, ply, {
             player = ply,
@@ -206,9 +249,10 @@ function App:UpdateRepresentation(ply)
         return
     end
 
-    -- Entering a vehicle: Body arms become visible; keep the old FpbHands alive
-    -- during the callback so consumers can move wounds off it before Clear().
-    local previousHands = self._hands:Get()
+    -- Hands is no longer the provider (vehicle entry or hands disappearing).
+    -- Keep the old FpbHands alive during the callback so consumers can move
+    -- wounds off it before Clear().
+    local previousHands = hands
     self._body:SetHideHandBones(false)
     hook.Run(HAND_BONE_VISIBILITY_EVENT, ply, {
         player = ply,
@@ -233,54 +277,67 @@ function App:GetHands()
     return self._hands:Get()
 end
 
---- Returns true when `bone` belongs to the currently active first-person hand
---- representation on `ent`'s own model skeleton. The static boundary is defined
---- by FpbHandBoneSet's SSOT root names plus the full subtree of every resolved
---- root, but this public query only returns true while FpbHands is active
---- (first-person alive, not in a vehicle, and the clientside Hands prop exists).
----
---- `bone` may be a bone index or a bone name (resolved via ent:LookupBone).
---- Invalid entities, entities without a model, non-integer/out-of-range bone
---- indexes and missing bone names return false without raising an error.
----
---- This is the query external handlers (for example PhysBlood) should use to
---- decide whether a hit bone maps to FpbHands or to FpbBody. It works for
---- Player, Body, or any other bone-bearing entity, uses that entity's own model
---- skeleton, and does not modify `ent`. It does not read the engine hands entity.
----
---- Example:
---- ```lua
---- local isHand = FirstPersonBody:IsHandBone(LocalPlayer(), "ValveBiped.Bip01_L_Hand")
---- ```
----@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
----@param bone integer|string Bone index, or a bone name resolved on `ent`.
----@return boolean
-function App:IsHandBone(ent, bone)
+---@param app FirstPersonBody
+---@return FpbHandBoneMapping|nil
+local function GetLocalHandMapping(app)
     local ply = LocalPlayer()
-    if not self:IsFirstPersonActive(ply) then return false end
-    if ply:InVehicle() then return false end
-    if not self._hands:Get() then return false end
-    return self._handBoneSet:IsHandBone(ent, bone)
+    if not IsValid(ply) then return nil end
+    return app._handBoneSet:GetMapping(ply)
 end
 
---- Returns true when `bone` belongs to the static FPB arm/hand boundary on
---- `ent`'s own model skeleton, regardless of first-person active state, vehicle
---- state, Config.Enabled, or whether Body/Hands entities exist.
+--- Returns true when `bone` belongs to the static hand region derived from the
+--- current Body/Hands model topology. This includes BodyExclusive bones (for
+--- example Elbow) and HandsExclusive bones; it is a visual-region query, not a
+--- promise that the bone can be remapped to FpbHands.
 ---
---- Use this when recording/filtering impacts on the Body model and a later
---- representation switch may occur. Use IsHandBone for "currently map to
---- FpbHands vs FpbBody" decisions. Invalid inputs return false and the query
---- never exposes the internal cache table.
----
---- Example:
---- ```lua
---- local isHand = FirstPersonBody:IsHandBoneStatic(LocalPlayer(), "ValveBiped.Bip01_L_Hand")
---- ```
+--- It is independent of first-person active state, vehicle state,
+--- Config.Enabled, and whether Body/Hands entities currently exist. It depends
+--- on the current Player/Body model and the registered FpbHands model. Use
+--- IsHandBoneMappableStatic for the same-name remap promise and
+--- IsHandBone/IsHandBoneMappable for the active provider state.
 ---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
 ---@param bone integer|string Bone index, or a bone name resolved on `ent`.
 ---@return boolean
 function App:IsHandBoneStatic(ent, bone)
-    return self._handBoneSet:IsHandBone(ent, bone)
+    local mapping = GetLocalHandMapping(self)
+    if not mapping then return false end
+    return self._handBoneSet:IsNameInSet(ent, bone, mapping.regionNames)
+end
+
+--- Returns true when `bone` is in the static same-name hand intersection:
+--- BodySubtree ∩ HandsSubtree. This is the only set promised to be switchable
+--- between Body and FpbHands and remappable by bone name.
+---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
+---@param bone integer|string Bone index, or a bone name resolved on `ent`.
+---@return boolean
+function App:IsHandBoneMappableStatic(ent, bone)
+    local mapping = GetLocalHandMapping(self)
+    if not mapping then return false end
+    return self._handBoneSet:IsNameInSet(ent, bone, mapping.mappableNames)
+end
+
+--- Returns true when `bone` can currently be remapped to FpbHands: first-person
+--- is active, the player is not in a vehicle, FpbHands exists, and the bone is
+--- in the static mappable intersection.
+---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
+---@param bone integer|string Bone index, or a bone name resolved on `ent`.
+---@return boolean
+function App:IsHandBoneMappable(ent, bone)
+    local ply = LocalPlayer()
+    if not self:IsFirstPersonActive(ply) then return false end
+    if ply:InVehicle() then return false end
+    if not self._hands:Get() then return false end
+    return self:IsHandBoneMappableStatic(ent, bone)
+end
+
+--- Returns true when the current FpbHands provider is active for this bone.
+--- Kept as the short compatibility name; it is equivalent to
+--- IsHandBoneMappable, not to the wider IsHandBoneStatic region.
+---@param ent Entity Any valid entity with a skeleton (usually LocalPlayer()).
+---@param bone integer|string Bone index, or a bone name resolved on `ent`.
+---@return boolean
+function App:IsHandBone(ent, bone)
+    return self:IsHandBoneMappable(ent, bone)
 end
 
 function App:ClearBody()
@@ -326,7 +383,7 @@ function App:EnsureHands()
         return
     end
 
-    self._hands:Ensure(ply)
+    self:EnsureActiveHands(ply)
 end
 
 ---@param origin Vector

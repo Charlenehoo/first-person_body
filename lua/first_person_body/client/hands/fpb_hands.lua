@@ -113,4 +113,6 @@ function FpbHands:SetTransformFromSource(ply)
     entity:SetAngles(source:GetAngles())
 end
 
+FpbHands.MODEL = MODEL
+
 return FpbHands
