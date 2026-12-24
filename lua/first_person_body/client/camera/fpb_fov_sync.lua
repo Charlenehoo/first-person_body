@@ -4,6 +4,7 @@
 ---@field private _viewState FpbViewState|nil
 ---@field private _started boolean
 ---@field private _applying boolean
+---@field private _savedViewModelFov string|nil
 ---@field private _patchedWeapon Weapon|nil
 ---@field private _originalViewModelFov function|nil
 local FpbFovSync = {}
@@ -22,6 +23,7 @@ function FpbFovSync.new(viewState)
         _viewState = viewState,
         _started = false,
         _applying = false,
+        _savedViewModelFov = nil,
         _patchedWeapon = nil,
         _originalViewModelFov = nil,
     }, FpbFovSync)
@@ -46,6 +48,7 @@ function FpbFovSync:Start()
     if not self._fovDesired or not self._viewmodelFov then return end
 
     self._started = true
+    self._savedViewModelFov = self._viewmodelFov:GetString()
 
     cvars.AddChangeCallback(FOV_DESIRED_NAME, function()
         if not self._applying then
@@ -108,6 +111,14 @@ function FpbFovSync:Stop()
     self:RestorePatchedWeapon()
     cvars.RemoveChangeCallback(FOV_DESIRED_NAME, FOV_DESIRED_IDENTIFIER)
     cvars.RemoveChangeCallback(VIEWMODEL_FOV_NAME, VIEWMODEL_FOV_IDENTIFIER)
+
+    local original = self._savedViewModelFov
+    self._savedViewModelFov = nil
+    if original and original ~= "" then
+        self._applying = true
+        RunConsoleCommand(VIEWMODEL_FOV_NAME, original)
+        self._applying = false
+    end
 end
 
 return FpbFovSync

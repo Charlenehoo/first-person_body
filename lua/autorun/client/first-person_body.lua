@@ -3,17 +3,21 @@ if not CLIENT then return end
 local HOOK_PREFIX = "FirstPersonBody."
 local HAND_BONE_VISIBILITY_EVENT = "FirstPersonBody.HandBoneVisibilityChanged"
 local FIRST_PERSON_ACTIVE_EVENT = "FirstPersonBody.FirstPersonActiveChanged"
+local DISABLED_CONVAR_NAME = "fpb_disabled"
+local DISABLED_CONVAR_CALLBACK = "FirstPersonBody.DisabledSwitch"
 
-local bodyShadowConVar = GetConVar("fpb_body_shadow") or CreateClientConVar(
-    "fpb_body_shadow",
-    "1",
+local disabledConVar = GetConVar(DISABLED_CONVAR_NAME) or CreateClientConVar(
+    DISABLED_CONVAR_NAME,
+    "0",
     true,
     false,
-    "Let the local player cast its own first-person shadow via cl_drawownshadow",
+    "Set to 1 to completely disable First Person Body (no hooks, entities or overrides). Set to 0 to enable it.",
     0,
     1
 )
-local ownShadowConVar = GetConVar("cl_drawownshadow")
+
+local bodyShadowConVar
+local ownShadowConVar
 
 -- Composition root: the only place that knows both the Body and Camera submodules.
 -- Lua refresh leaves the previous application instance and its clientside body alive.
@@ -22,17 +26,48 @@ if previous and previous.Shutdown then
     previous:Shutdown()
 end
 
-local FpbConfigClass = include("first_person_body/client/fpb_config.lua")
-local FpbHandBoneSetClass = include("first_person_body/client/body/fpb_hand_bones.lua")
-local FpbBodyClass = include("first_person_body/client/body/fpb_body.lua")
-local FpbHandsClass = include("first_person_body/client/hands/fpb_hands.lua")
-local FpbCameraOriginClass = include("first_person_body/client/camera/fpb_camera_origin.lua")
-local FpbCalcViewClass = include("first_person_body/client/camera/fpb_calc_view.lua")
-local FpbViewModelViewClass = include("first_person_body/client/camera/fpb_view_model_view.lua")
-local FpbFovSyncClass = include("first_person_body/client/camera/fpb_fov_sync.lua")
-local FpbAimCompensationClass = include("first_person_body/client/camera/fpb_aim_compensation.lua")
-local FpbRawViewPreprocessorClass = include("first_person_body/client/camera/fpb_raw_view_preprocessor.lua")
-local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_state.lua")
+local FpbConfigClass
+local FpbHandBoneSetClass
+local FpbBodyClass
+local FpbHandsClass
+local FpbCameraOriginClass
+local FpbCalcViewClass
+local FpbViewModelViewClass
+local FpbFovSyncClass
+local FpbAimCompensationClass
+local FpbRawViewPreprocessorClass
+local FpbViewStateClass
+
+--- Defers all module includes (and their convars) while fpb_disabled is on, so
+--- a disabled startup behaves like an uninstalled addon. Includes are also
+--- re-run when a Lua refresh reloads this file, which is safe because every
+--- class module is a plain table definition.
+local function LoadModules()
+    if FpbConfigClass then return end
+
+    bodyShadowConVar = GetConVar("fpb_body_shadow") or CreateClientConVar(
+        "fpb_body_shadow",
+        "1",
+        true,
+        false,
+        "Let the local player cast its own first-person shadow via cl_drawownshadow",
+        0,
+        1
+    )
+    ownShadowConVar = GetConVar("cl_drawownshadow")
+
+    FpbConfigClass = include("first_person_body/client/fpb_config.lua")
+    FpbHandBoneSetClass = include("first_person_body/client/body/fpb_hand_bones.lua")
+    FpbBodyClass = include("first_person_body/client/body/fpb_body.lua")
+    FpbHandsClass = include("first_person_body/client/hands/fpb_hands.lua")
+    FpbCameraOriginClass = include("first_person_body/client/camera/fpb_camera_origin.lua")
+    FpbCalcViewClass = include("first_person_body/client/camera/fpb_calc_view.lua")
+    FpbViewModelViewClass = include("first_person_body/client/camera/fpb_view_model_view.lua")
+    FpbFovSyncClass = include("first_person_body/client/camera/fpb_fov_sync.lua")
+    FpbAimCompensationClass = include("first_person_body/client/camera/fpb_aim_compensation.lua")
+    FpbRawViewPreprocessorClass = include("first_person_body/client/camera/fpb_raw_view_preprocessor.lua")
+    FpbViewStateClass = include("first_person_body/client/camera/fpb_view_state.lua")
+end
 
 ---@class FirstPersonBody
 ---@field Config FpbConfig
@@ -532,34 +567,64 @@ function App:Shutdown()
     end
 end
 
-local app = App.new()
-_G.FirstPersonBody = app
-app._fovSync:Start()
+local app = nil
 
-hook.Add("Think", HOOK_PREFIX .. "EnsureBody", function()
-    app:EnsureBody()
-end)
+local function StartFirstPersonBody()
+    if app then return end
 
-hook.Add("Think", HOOK_PREFIX .. "EnsureHands", function()
-    app:EnsureHands()
-end)
+    LoadModules()
+    app = App.new()
+    _G.FirstPersonBody = app
+    app._fovSync:Start()
 
-hook.Add("RenderScene", HOOK_PREFIX .. "SyncBody", function(origin, angles)
-    app:SyncBody(origin, angles)
-end)
+    hook.Add("Think", HOOK_PREFIX .. "EnsureBody", function()
+        app:EnsureBody()
+    end)
 
-hook.Add("RenderScene", HOOK_PREFIX .. "SyncHands", function()
-    app:SyncHands()
-end)
+    hook.Add("Think", HOOK_PREFIX .. "EnsureHands", function()
+        app:EnsureHands()
+    end)
 
-hook.Add("CalcView", HOOK_PREFIX .. "CalcView", function(ply, origin, angles, fov, znear, zfar)
-    return app:CalcView(ply, origin, angles, fov, znear, zfar)
-end)
+    hook.Add("RenderScene", HOOK_PREFIX .. "SyncBody", function(origin, angles)
+        app:SyncBody(origin, angles)
+    end)
 
-hook.Add("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView", function(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
-    return app:CalcViewModelView(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
-end)
+    hook.Add("RenderScene", HOOK_PREFIX .. "SyncHands", function()
+        app:SyncHands()
+    end)
 
-hook.Add("CreateMove", HOOK_PREFIX .. "CreateMove", function(cmd)
-    app:CreateMove(cmd)
-end)
+    hook.Add("CalcView", HOOK_PREFIX .. "CalcView", function(ply, origin, angles, fov, znear, zfar)
+        return app:CalcView(ply, origin, angles, fov, znear, zfar)
+    end)
+
+    hook.Add("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView",
+        function(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
+            return app:CalcViewModelView(wep, vm, oldEyePos, oldEyeAng, eyePos, eyeAng)
+        end)
+
+    hook.Add("CreateMove", HOOK_PREFIX .. "CreateMove", function(cmd)
+        app:CreateMove(cmd)
+    end)
+end
+
+local function StopFirstPersonBody()
+    if not app then return end
+
+    app:Shutdown()
+    app = nil
+end
+
+local function ApplyDisabledSwitch()
+    if disabledConVar and disabledConVar:GetBool() then
+        StopFirstPersonBody()
+        return
+    end
+
+    StartFirstPersonBody()
+end
+
+cvars.AddChangeCallback(DISABLED_CONVAR_NAME, function()
+    ApplyDisabledSwitch()
+end, DISABLED_CONVAR_CALLBACK)
+
+ApplyDisabledSwitch()
