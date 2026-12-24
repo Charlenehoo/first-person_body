@@ -1,6 +1,6 @@
 -- Raw CUserCmd view-angle preprocessing.
 --
--- This stage owns input-side constraints (raw pitch and, later, vehicle yaw)
+-- This stage owns input-side constraints (raw pitch and vehicle yaw)
 -- and writes only the processed raw angles back to the command. It must run
 -- before FpbAimCompensation; aim compensation then consumes these raw angles
 -- and computes the final eye-aim angles.
@@ -32,6 +32,42 @@ local maxPitchDownConVar = GetConVar("fpb_max_pitch_down") or CreateClientConVar
     MAX_PITCH_HARD_LIMIT
 )
 
+local vehicleYawLockConVar = GetConVar("fpb_vehicle_yawlock") or CreateClientConVar(
+    "fpb_vehicle_yawlock",
+    "1",
+    true,
+    false,
+    "Restrict view yaw in vehicles to keep the first-person body from twisting into the camera",
+    0,
+    1
+)
+
+local vehicleYawLockMaxConVar = GetConVar("fpb_vehicle_yawlock_max") or CreateClientConVar(
+    "fpb_vehicle_yawlock_max",
+    "65",
+    true,
+    false,
+    "Maximum vehicle view yaw in degrees away from the rendered body center",
+    5,
+    180
+)
+
+--- EC2 uses 0 for pod-style packs and 90 for seated/driving poses. The
+--- clamped command yaw is expressed relative to that rendered-body center.
+---@param ply Player
+---@return number
+local function GetVehicleYawCenter(ply)
+    local sequenceName = ply:GetSequenceName(ply:GetSequence())
+    if sequenceName == "drive_pd" then return 0 end
+
+    local weapon = ply:GetActiveWeapon()
+    if IsValid(weapon) and type(weapon.DefaultHoldType) == "string" then
+        if string.lower(weapon.DefaultHoldType) == "pod" then return 0 end
+    end
+
+    return 90
+end
+
 ---@return FpbRawViewPreprocessor
 function FpbRawViewPreprocessor.new()
     return setmetatable({}, FpbRawViewPreprocessor)
@@ -50,14 +86,30 @@ function FpbRawViewPreprocessor:GetMaxPitchDown()
 end
 
 --- Applies input-side constraints to the raw command view angles. On foot,
---- this preserves the existing asymmetric pitch clamp. Vehicle-specific raw
---- constraints (for example a yaw lock) belong in this function as well.
+--- this preserves the existing asymmetric pitch clamp. In vehicles it applies
+--- the EC2-style yaw lock around the rendered-body center.
 ---@param cmd CUserCmd
 ---@param ply Player
 function FpbRawViewPreprocessor:Process(cmd, ply)
-    if not IsValid(ply) or ply:InVehicle() then return end
+    if not IsValid(ply) then return end
 
     local rawAngles = cmd:GetViewAngles()
+
+    if ply:InVehicle() then
+        if not vehicleYawLockConVar:GetBool() then return end
+
+        local maxYaw = math.Clamp(vehicleYawLockMaxConVar:GetFloat(), 5, 180)
+        local center = GetVehicleYawCenter(ply)
+        local yaw = math.Clamp(
+            math.NormalizeAngle(rawAngles.y - center),
+            -maxYaw,
+            maxYaw
+        ) + center
+
+        cmd:SetViewAngles(Angle(rawAngles.p, yaw, rawAngles.r))
+        return
+    end
+
     local pitch = math.Clamp(
         math.NormalizeAngle(rawAngles.p),
         -self:GetMaxPitchUp(),
