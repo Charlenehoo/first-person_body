@@ -6,25 +6,9 @@
 local FpbCalcView = {}
 FpbCalcView.__index = FpbCalcView
 
-local cameraZnearConVar = GetConVar("fpb_camera_znear") or CreateClientConVar(
-    "fpb_camera_znear",
-    "0",
-    true,
-    false,
-    "Override CalcView znear (0 keeps the incoming znear)",
-    0,
-    64
-)
-
-local cameraZfarConVar = GetConVar("fpb_camera_zfar") or CreateClientConVar(
-    "fpb_camera_zfar",
-    "0",
-    true,
-    false,
-    "Override CalcView zfar (0 keeps the incoming zfar)",
-    0,
-    65536
-)
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local cameraZnearConVar = FpbConfig.GetConVar("fpb_camera_znear")
+local cameraZfarConVar = FpbConfig.GetConVar("fpb_camera_zfar")
 
 ---@param eyeOrigin FpbCameraOrigin
 ---@param aimCompensation FpbAimCompensation

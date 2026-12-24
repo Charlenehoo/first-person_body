@@ -6,15 +6,8 @@ local FIRST_PERSON_ACTIVE_EVENT = "FirstPersonBody.FirstPersonActiveChanged"
 local DISABLED_CONVAR_NAME = "fpb_disabled"
 local DISABLED_CONVAR_CALLBACK = "FirstPersonBody.DisabledSwitch"
 
-local disabledConVar = GetConVar(DISABLED_CONVAR_NAME) or CreateClientConVar(
-    DISABLED_CONVAR_NAME,
-    "0",
-    true,
-    false,
-    "Set to 1 to completely disable First Person Body (no hooks, entities or overrides). Set to 0 to enable it.",
-    0,
-    1
-)
+local FpbConfigClass = include("first_person_body/client/fpb_config.lua")
+local disabledConVar = FpbConfigClass.GetConVar(DISABLED_CONVAR_NAME)
 
 local bodyShadowConVar
 local ownShadowConVar
@@ -26,7 +19,6 @@ if previous and previous.Shutdown then
     previous:Shutdown()
 end
 
-local FpbConfigClass
 local FpbHandBoneSetClass
 local FpbBodyClass
 local FpbHandsClass
@@ -38,25 +30,17 @@ local FpbAimCompensationClass
 local FpbRawViewPreprocessorClass
 local FpbViewStateClass
 
---- Defers all module includes (and their convars) while fpb_disabled is on, so
---- a disabled startup behaves like an uninstalled addon. Includes are also
---- re-run when a Lua refresh reloads this file, which is safe because every
---- class module is a plain table definition.
+--- Defers all runtime module includes (and their convars) while fpb_disabled is
+--- on, so a disabled startup behaves like an uninstalled addon. Only
+--- fpb_config.lua (pure definitions) and the fpb_disabled ConVar are loaded at
+--- startup. Includes are also re-run when a Lua refresh reloads this file,
+--- which is safe because every class module is a plain table definition.
 local function LoadModules()
-    if FpbConfigClass then return end
+    if FpbBodyClass then return end
 
-    bodyShadowConVar = GetConVar("fpb_body_shadow") or CreateClientConVar(
-        "fpb_body_shadow",
-        "1",
-        true,
-        false,
-        "Let the local player cast its own first-person shadow via cl_drawownshadow",
-        0,
-        1
-    )
+    bodyShadowConVar = FpbConfigClass.GetConVar("fpb_body_shadow")
     ownShadowConVar = GetConVar("cl_drawownshadow")
 
-    FpbConfigClass = include("first_person_body/client/fpb_config.lua")
     FpbHandBoneSetClass = include("first_person_body/client/body/fpb_hand_bones.lua")
     FpbBodyClass = include("first_person_body/client/body/fpb_body.lua")
     FpbHandsClass = include("first_person_body/client/hands/fpb_hands.lua")

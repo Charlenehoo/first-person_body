@@ -18,15 +18,8 @@
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
-local debugAngularVelocityConVar = GetConVar("fpb_debug_body_angular_velocity") or CreateClientConVar(
-    "fpb_debug_body_angular_velocity",
-    "0",
-    false,
-    false,
-    "Debug: log FpbBody view angular velocity once per frame",
-    0,
-    1
-)
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local debugAngularVelocityConVar = FpbConfig.GetConVar("fpb_debug_body_angular_velocity")
 
 ---@param config FpbBodyConfig
 ---@param handBoneSet FpbHandBoneSet

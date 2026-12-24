@@ -5,15 +5,8 @@
 local FpbViewModelView = {}
 FpbViewModelView.__index = FpbViewModelView
 
-local debugViewmodelStateConVar = GetConVar("fpb_debug_viewmodel_state") or CreateClientConVar(
-    "fpb_debug_viewmodel_state",
-    "0",
-    false,
-    false,
-    "Debug: log main/viewmodel FOV and eye input state",
-    0,
-    1
-)
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local debugViewmodelStateConVar = FpbConfig.GetConVar("fpb_debug_viewmodel_state")
 
 local lastDebugPrint = 0
 

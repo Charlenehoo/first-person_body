@@ -8,49 +8,11 @@
 local FpbRawViewPreprocessor = {}
 FpbRawViewPreprocessor.__index = FpbRawViewPreprocessor
 
-local MAX_PITCH_HARD_LIMIT = 89
-local DEFAULT_MAX_PITCH_UP = 80
-local DEFAULT_MAX_PITCH_DOWN = 70
-
-local maxPitchUpConVar = GetConVar("fpb_max_pitch_up") or CreateClientConVar(
-    "fpb_max_pitch_up",
-    tostring(DEFAULT_MAX_PITCH_UP),
-    true,
-    false,
-    "Maximum upward raw view pitch in degrees for First Person Body",
-    0,
-    MAX_PITCH_HARD_LIMIT
-)
-
-local maxPitchDownConVar = GetConVar("fpb_max_pitch_down") or CreateClientConVar(
-    "fpb_max_pitch_down",
-    tostring(DEFAULT_MAX_PITCH_DOWN),
-    true,
-    false,
-    "Maximum downward raw view pitch in degrees for First Person Body",
-    0,
-    MAX_PITCH_HARD_LIMIT
-)
-
-local vehicleYawLockConVar = GetConVar("fpb_vehicle_yawlock") or CreateClientConVar(
-    "fpb_vehicle_yawlock",
-    "1",
-    true,
-    false,
-    "Restrict view yaw in vehicles to keep the first-person body from twisting into the camera",
-    0,
-    1
-)
-
-local vehicleYawLockMaxConVar = GetConVar("fpb_vehicle_yawlock_max") or CreateClientConVar(
-    "fpb_vehicle_yawlock_max",
-    "65",
-    true,
-    false,
-    "Maximum vehicle view yaw in degrees away from the rendered body center",
-    5,
-    180
-)
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local maxPitchUpConVar = FpbConfig.GetConVar("fpb_max_pitch_up")
+local maxPitchDownConVar = FpbConfig.GetConVar("fpb_max_pitch_down")
+local vehicleYawLockConVar = FpbConfig.GetConVar("fpb_vehicle_yawlock")
+local vehicleYawLockMaxConVar = FpbConfig.GetConVar("fpb_vehicle_yawlock_max")
 
 --- EC2 uses 0 for pod-style packs and 90 for seated/driving poses. The
 --- clamped command yaw is expressed relative to that rendered-body center.
@@ -75,14 +37,12 @@ end
 
 ---@return number
 function FpbRawViewPreprocessor:GetMaxPitchUp()
-    local value = maxPitchUpConVar and maxPitchUpConVar:GetFloat() or DEFAULT_MAX_PITCH_UP
-    return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
+    return math.Clamp(maxPitchUpConVar:GetFloat(), maxPitchUpConVar:GetMin(), maxPitchUpConVar:GetMax())
 end
 
 ---@return number
 function FpbRawViewPreprocessor:GetMaxPitchDown()
-    local value = maxPitchDownConVar and maxPitchDownConVar:GetFloat() or DEFAULT_MAX_PITCH_DOWN
-    return math.Clamp(value, 0, MAX_PITCH_HARD_LIMIT)
+    return math.Clamp(maxPitchDownConVar:GetFloat(), maxPitchDownConVar:GetMin(), maxPitchDownConVar:GetMax())
 end
 
 --- Applies input-side constraints to the raw command view angles. On foot,
@@ -98,7 +58,11 @@ function FpbRawViewPreprocessor:Process(cmd, ply)
     if ply:InVehicle() then
         if not vehicleYawLockConVar:GetBool() then return end
 
-        local maxYaw = math.Clamp(vehicleYawLockMaxConVar:GetFloat(), 5, 180)
+        local maxYaw = math.Clamp(
+            vehicleYawLockMaxConVar:GetFloat(),
+            vehicleYawLockMaxConVar:GetMin(),
+            vehicleYawLockMaxConVar:GetMax()
+        )
         local center = GetVehicleYawCenter(ply)
         local yaw = math.Clamp(
             math.NormalizeAngle(rawAngles.y - center),
