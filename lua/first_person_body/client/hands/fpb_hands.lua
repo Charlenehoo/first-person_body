@@ -119,7 +119,7 @@ function FpbHands:DrawAfterPlayerHands(hands, vm, ply, weapon, flags)
     local source = GetSourceHands(ply)
     if not source or hands ~= source then return end
 
-    local flip = rawget(weapon, "ViewModelFlip") == true
+    local flip = weapon:GetTable().ViewModelFlip == true
     if flip then render.CullMode(MATERIAL_CULLMODE_CW) end
     self:_Draw(ply, flags)
     if flip then render.CullMode(MATERIAL_CULLMODE_CCW) end
