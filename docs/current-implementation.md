@@ -10,6 +10,8 @@
 - **用移动相机代替移动头**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale 隐藏；
   驾车时恢复并显示 Body 手臂（见下）。头、颈、hair 保持可见，不做 `Body_NoDraw` 姿势混合。
   `CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，解决头遮挡相机和穿模问题。
+  前向 offset 默认已改为 `0`；需要时可通过 `fpb_eye_origin_forward_offset` 恢复，或使用
+  `fpb_camera_znear` 调整 CalcView 的近裁剪距离来处理近距离穿模。
   手臂/手骨边界由 `body/fpb_hand_bones.lua` 从 Hands/Body 两棵真实骨架拓扑推导，不再使用
   参考 MOD 遗留的静态根骨名单；隐藏/显示与 mappable API 共用同一份 mapping。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
@@ -104,6 +106,15 @@ lua/
 - top-level：`FirstPersonBody.Config.Enabled`
 - body：`FirstPersonBody.Config.Body.RenderBoundsMin` / `RenderBoundsMax`
 - camera：`FirstPersonBody.Config.Camera.EyeAttachment`，默认 `"eyes"`
+
+客户端 ConVar：
+
+- `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-16`–`16`；正数沿相机 forward 移动原点，
+  负数沿反方向移动。
+- `fpb_camera_znear`：默认 `0`；`0` 沿用 CalcView 传入的原 znear，正数覆盖传给
+  `gamemode:CalcView` 的 znear（范围 `0`–`64`）。
+- `fpb_camera_zfar`：默认 `0`；`0` 沿用 CalcView 传入的原 zfar，正数覆盖传给
+  `gamemode:CalcView` 的 zfar（范围 `0`–`65536`）。
 
 ## Hook ID
 

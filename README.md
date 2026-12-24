@@ -122,6 +122,19 @@ FirstPersonBody.Config.Enabled
 - `Enabled` 是公开的状态开关。设置为 `false` 会让 FPB 在下一次状态更新时触发 inactive 流程，并发出 `FirstPersonActiveChanged`。
 - `Config.Body` 与 `Config.Camera` 是内部配置；对外 addon 应视为只读。
 
+### 相机 ConVar
+
+这两个客户端 ConVar 会影响 `FpbCalcView:Calculate` 传给 gamemode 的相机参数：
+
+| ConVar | 默认值 | 说明 |
+|---|---|---|
+| `fpb_eye_origin_forward_offset` | `0` | 沿相机 forward 移动相机原点的距离，范围 -16–16；负数表示反方向偏移，0 不使用偏移 |
+| `fpb_camera_znear` | `0` | 0 沿用 CalcView 传入的 znear；正数覆盖传给 `gamemode:CalcView` 的 znear，范围 0–64 |
+| `fpb_camera_zfar` | `0` | 0 沿用 CalcView 传入的 zfar；正数覆盖传给 `gamemode:CalcView` 的 zfar，范围 0–65536 |
+
+注意：已经保存在本机 config 中的旧值不会被新的默认值自动覆盖；如需恢复默认，显式将对应
+ConVar 设为 `0`。
+
 ## 事件
 
 ### `FirstPersonBody.HandBoneVisibilityChanged`

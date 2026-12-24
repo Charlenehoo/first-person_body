@@ -44,13 +44,19 @@ client/camera/fpb_view_state.lua
 eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 ```
 
+其中 `fpb_eye_origin_forward_offset` 默认 `0`，可为负数表示反方向偏移。`FpbCalcView:Calculate`
+另提供 `fpb_camera_znear` 与 `fpb_camera_zfar`（默认均为 `0`，表示沿用传入值；正数覆盖传给
+gamemode 的对应近/远裁剪距离）。
+
 公共入口和 convar 继续使用已有前缀：
 
 - 全局 API：`FirstPersonBody`
 - hook ID：`FirstPersonBody.*`
 - convar：`fpb_max_pitch_up`（默认 80，抬头限制）
 - convar：`fpb_max_pitch_down`（默认 70，低头限制）
-- convar：`fpb_eye_origin_forward_offset`
+- convar：`fpb_eye_origin_forward_offset`（默认 0，正负方向偏移）
+- convar：`fpb_camera_znear`（默认 0，0 继承；正数覆盖）
+- convar：`fpb_camera_zfar`（默认 0，0 继承；正数覆盖）
 
 ### 1.2 刻意保留的差异
 
