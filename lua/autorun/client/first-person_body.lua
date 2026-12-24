@@ -40,6 +40,13 @@ local function LoadModules()
     if FpbBodyClass then return end
 
     log = include("first_person_body/client/charlene_log.lua")
+    local logLevelConVar = FpbConfigClass.GetConVar("fpb_log_level")
+    local function ApplyLogLevel()
+        local levelName = string.upper(logLevelConVar:GetString())
+        log.CurrentLevel = log.Level[levelName] or log.Level.WARN
+    end
+    ApplyLogLevel()
+    cvars.AddChangeCallback("fpb_log_level", ApplyLogLevel, "FirstPersonBody.LogLevel")
 
     bodyShadowConVar = FpbConfigClass.GetConVar("fpb_body_shadow")
     ownShadowConVar = GetConVar("cl_drawownshadow")

@@ -135,6 +135,8 @@ lua/
 - `fpb_vehicle_yawlock`：默认 `1`；载具内对 `CUserCmd` 的 yaw 做 EC2 风格的夹紧，中心为渲染身体
   的朝向（pod 为 0，其余为 90），不改变 pitch/roll。
 - `fpb_vehicle_yawlock_max`：默认 `65`，范围 `5`–`180`；载具 yaw 相对中心的最大允许偏转角。
+- `fpb_log_level`：默认 `warn`；FPB 日志打印等级，可选 `trace`、`debug`、`info`、`warn`、`error`，
+  控制日志库是否输出对应级别消息。
 - `fpb_hull_offset_x` / `fpb_hull_offset_y` / `fpb_hull_offset_z`：默认 `0`，范围 `-64`–`64`，
   客户端存档 + userinfo；手动给站立和蹲姿 `Player:SetHull` mins/maxs 的对应轴加偏移。
   `shared/fpb_hull_offsets.lua` 在客户端修改 `LocalPlayer`，服务器按

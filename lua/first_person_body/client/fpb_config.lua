@@ -10,8 +10,8 @@
 ---@field save boolean
 ---@field userinfo boolean|nil
 ---@field help string
----@field min number
----@field max number
+---@field min number|nil
+---@field max number|nil
 
 ---@class FpbConfig
 ---@field Enabled boolean
@@ -39,6 +39,11 @@ FpbConfig.ConVars = {
         help = "Let the local player cast its own first-person shadow via cl_drawownshadow",
         min = 0,
         max = 1,
+    },
+    fpb_log_level = {
+        default = "warn",
+        save = true,
+        help = "FPB log print level: trace, debug, info, warn, error",
     },
     fpb_eye_origin_forward_offset = {
         default = "0",
