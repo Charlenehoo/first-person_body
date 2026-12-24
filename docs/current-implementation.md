@@ -120,6 +120,9 @@ lua/
   `gamemode:CalcView` 的 zfar（范围 `0`–`65536`）。
 - `fpb_body_shadow`：默认 `1`；第一人称 active 时让本地 Player 使用自身阴影，对应临时设置
   `cl_drawownshadow 1`。Body/Hands prop 本身仍禁用阴影，不创建额外 shadow entity。
+- `fpb_vehicle_yawlock`：默认 `1`；载具内对 `CUserCmd` 的 yaw 做 EC2 风格的夹紧，中心为渲染身体
+  的朝向（pod 为 0，其余为 90），不改变 pitch/roll。
+- `fpb_vehicle_yawlock_max`：默认 `65`，范围 `5`–`180`；载具 yaw 相对中心的最大允许偏转角。
 
 ## Hook ID
 

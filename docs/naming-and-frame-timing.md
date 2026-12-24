@@ -14,7 +14,7 @@
 |---|---|---|
 | `EyeOrigin` | `FpbCameraOrigin` | 相机原点：`eyes` 附件位置 + 沿相机 forward 的 offset |
 | `ViewState` | `FpbViewState` | 最终 `GM:CalcView` 返回的 origin / angles / fov 快照 |
-| `RawViewPreprocessor` | `FpbRawViewPreprocessor` | CreateMove 的 raw 输入约束 stage（当前为 pitch clamp，载具 yaw 也将放这里） |
+| `RawViewPreprocessor` | `FpbRawViewPreprocessor` | CreateMove 的 raw 输入约束 stage（pitch clamp 与载具 yaw lock） |
 | `AimCompensation` | `FpbAimCompensation` | 消费前序 raw 角度的相机角度状态与 aim 补偿 |
 | `CalcView` | `FpbCalcView` | `CalcView` hook 的组合逻辑 |
 | `ViewModelView` | `FpbViewModelView` | `CalcViewModelView` hook 的组合逻辑 |
@@ -59,6 +59,8 @@ gamemode 的对应近/远裁剪距离）。
 - convar：`fpb_camera_znear`（默认 0，0 继承；正数覆盖）
 - convar：`fpb_camera_zfar`（默认 0，0 继承；正数覆盖）
 - convar：`fpb_body_shadow`（默认 1；active 时借用 Player 自身阴影，对应临时 `cl_drawownshadow`）
+- convar：`fpb_vehicle_yawlock`（默认 1；载具内限制 raw yaw）
+- convar：`fpb_vehicle_yawlock_max`（默认 65，范围 5–180；载具内相对身体中心的最大偏转角）
 
 ### 1.2 刻意保留的差异
 
@@ -99,7 +101,8 @@ CreateMove（输入/预测阶段）
   ├─ FpbRawViewPreprocessor:Process(cmd, ply)
   │    ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
   │    ├─ 如需写入 raw，使用 cmd:SetViewAngles(rawAngles)
-  │    └─ 载具中的 raw 约束后续也放在这一 stage
+  │    ├─ 载具中：以渲染身体中心（pod 0，其余 90）夹紧 yaw 到 ±fpb_vehicle_yawlock_max
+  │    └─ 只写回 raw；pitch/roll 保留
   └─ FpbAimCompensation:OnCreateMove(cmd)
        ├─ 读取前序 stage 写入后的 cmd:GetViewAngles()（已预处理的 raw）
        ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
