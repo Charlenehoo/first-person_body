@@ -116,7 +116,7 @@ lua/
 
 ## 公开 API
 
-外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](public-api.md)。
+外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](../README.md)。
 
 ```lua
 FirstPersonBody:GetBody()
