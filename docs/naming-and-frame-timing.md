@@ -124,7 +124,7 @@ View setup（渲染前，早于 Render Hook Order）
        └─ 调用当前 gamemode 的 GM:CalcViewModelView
 
 Render Hook Order（主渲染）
-  ├─ GM:RenderScene                         ← 我们在 App:SyncBody/SyncHands 中处理 Body/Hands 变换
+  ├─ GM:RenderScene                         ← 我们在 FpbRepresentation:SyncBody/SyncHands 中处理 Body/Hands 变换
   ├─ GM:PreDrawSkyBox / DrawWorld / ...
   ├─ GM:PreDrawViewModels
   ├─ PreDrawViewModel / 原生 viewmodel 绘制 / PostDrawViewModel
@@ -155,7 +155,7 @@ Render Hook Order（主渲染）
 
 - `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
 - `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
-- `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
+- `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `FpbRepresentation:SyncBody`（由 `App:_SyncBody` 委托）设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
 - Hands active 时 Body 隐藏 `FpbHandBoneSet` 推导的完整 Body 子树（含 BodyExclusive），只更新其余索引；Hands 不 active 时恢复操作过的 scale、同步全部骨骼，同时清空 `FpbHands`。
 
 ### 4.2 仍需要注意的时序点
@@ -166,7 +166,7 @@ Render Hook Order（主渲染）
 
    当前 `FpbViewState` **只在 `FpbCalcView` 中写入**，不再在 `RenderScene` 中更新，避免 render.RenderView 的额外视图污染下一帧 CreateMove 的相机快照。
 
-   但 `App:SyncBody` / `App:SyncHands` 仍在 `RenderScene` 中执行。若其他渲染流程在主场景绘制前调用 `render.RenderView`，Body/Hands 的 transform 可能被额外视图的 origin/angles 覆盖。这是现有代码仍存在的时序风险，后续如果要支持 render target / 镜子 / 监视器应增加“主视图判定”或把 `SyncBody` 从 `RenderScene` 移到只针对主视图的阶段。
+   但 `FpbRepresentation:SyncBody` / `SyncHands`（由 `App:_SyncBody` / `App:_SyncHands` 委托）仍在 `RenderScene` 中执行。若其他渲染流程在主场景绘制前调用 `render.RenderView`，Body/Hands 的 transform 可能被额外视图的 origin/angles 覆盖。这是现有代码仍存在的时序风险，后续如果要支持 render target / 镜子 / 监视器应增加“主视图判定”或把 `SyncBody` 从 `RenderScene` 移到只针对主视图的阶段。
 
 2. **Hands 的取姿势早于原生 hands 绘制**
 
@@ -225,7 +225,6 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 `App:IsFirstPersonActive(ply)` 是 Body/Hands/相机/瞄准共用的状态入口。以下任一条件成立时返回
 `false`：
 
-- `Config.Enabled == false`
 - 玩家无效或 `not ply:Alive()`
 - `ply:ShouldDrawLocalPlayer()` 为真（第三人称）
 - `ply:GetObserverMode()` 非 0（观察者）
@@ -241,26 +240,26 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
   那一帧仍然绘制
 - `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
 - `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
-- `IsHandBone` / `IsHandBoneMappable` 返回 `false`，因为 `FpbHands` 不再 active
-- `IsHandBoneStatic` / `IsHandBoneMappableStatic` 不受抑制状态影响，使用已缓存的模型对 mapping
+- `IsHandBoneMappable` 返回 `false`，因为 `FpbHands` 不再 active
+- `IsHandBoneMappableStatic` / `IsBodyBoneHiddenStatic` 不受抑制状态影响，使用已缓存的模型对 mapping
 
 ### 4.6 载具手骨模式
 
 载具判断使用 `Player:InVehicle()`（参考 MOD 的 `_InVehicle` 同源方法）。第一人称 active
 且处于载具时：
 
-- `EnsureHands` 调用 `FpbHands:Clear()`，`SyncHands` 也会对残留 hands prop 设置 `NoDraw`
+- `FpbRepresentation:EnsureHands` 调用 `FpbHands:Clear()`，`SyncHands` 也会对残留 hands prop 设置 `NoDraw`
 - `FpbBody:SetHideHandBones(false)`：把手骨 scale 从 NaN 恢复为 `(1,1,1)`，不清空 Body；
   同步索引列表重新包含全部骨骼，Body 复制的 player 手臂因此可见
 - `IsFirstPersonActive` 仍为 `true`（Body/相机仍工作），只是不使用 FpbHands
-- `FirstPersonBody:IsHandBone` 返回 `false`，外部血液/命中 remap 应使用 `GetBody()`
+- `FirstPersonBody:IsHandBoneMappable` 返回 `false`，外部血液/命中 remap 应使用 `GetBody()`
 - 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
   进入载具时 `previousHands` 在 callback 内仍有效，callback 返回后才 `Clear()`；离开载具时
   `hands` 已创建，`source`/`target` 分别指向应迁移的源/目标实体
 - Hands provider 不可用（源 Hands 无效、映射校验失败或 `FpbHands` 无法创建）时同样按
   `hidden = false` 处理：清空 `FpbHands`，Body 显示全部手臂，不隐藏任何手骨
 
-离开载具后 `SetHideHandBones(true)`、重建同步索引，`FpbHands` 重新创建，`IsHandBone`
+离开载具后 `SetHideHandBones(true)`、重建同步索引，`FpbHands` 重新创建，`IsHandBoneMappable`
 对 mappable 骨恢复为 `true`。会被隐藏的 Body 子树是 Hands 两条 arm branch 最深公共同名
 boundary 的 Body 完整子树闭包；`BodyExclusive` 随子树隐藏但不属于 mappable。模式切换只触发
 一次 scale/索引状态更新，不重建 Body。

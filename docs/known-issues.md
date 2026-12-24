@@ -23,7 +23,7 @@ Player/Body 模型保持不变，但 `Player:GetHands():GetModel()` 发生变化
 
 ### 原因
 
-1. `App:EnsureActiveHands` 调用 `FpbHandBoneSet:RegisterHandsEntity(source)` 后，`_handsModel`
+1. `FpbRepresentation:EnsureActiveHands` 调用 `FpbHandBoneSet:RegisterHandsEntity(source)` 后，`_handsModel`
    和对应 mapping 会更新。
 2. 但 `UpdateRepresentation` 只按 `hidden` 布尔值判断是否切换；当 `previousHidden == hidden == true`
    时调用 `FpbBody:SetHideHandBones(true)`，而 `SetHideHandBones` 在 `_hideHandBones` 已经是

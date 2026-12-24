@@ -102,19 +102,11 @@ HiddenOnBody = ∅
 
 方法挂在全局 `FirstPersonBody` 上。
 
-### `IsHandBoneStatic(ent, bone)`：语义手区域
-
-- 返回 `bone` 是否属于当前双模型映射的 `regionNames`。
-- 包含 `Mappable`、`BodyExclusive` 以及 `HandsExclusive` 的名字；是“手区域分类”，**不是**可映射承诺。
-- 不受 `IsFirstPersonActive`、载具、`Config.Enabled`、Body/Hands 实体当前是否存在影响。
-- 依赖当前 LocalPlayer/Body 模型与已注册的 Hands 模型拓扑；Hands 模型第一次分析后，即使 `FpbHands` 在载具中被清空，缓存仍可用。
-- `bone` 支持索引或骨名；无效输入返回 `false`。
-
 ### `IsHandBoneMappableStatic(ent, bone)`：静态可映射承诺
 
 - 当且仅当骨名属于 `Mappable = H_sub ∩ B_sub` 时返回 `true`。
 - 不随 active/载具状态变化。
-- 外部按同名 remap 到 `FpbHands` 时应优先使用这个语义（active 场景用下面的 `IsHandBone`）。
+- 外部按同名 remap 到 `FpbHands` 时应优先使用这个语义（active 场景用下面的 `IsHandBoneMappable`）。
 
 ### `IsHandBoneMappable(ent, bone)`：当前 active 可映射
 
@@ -125,20 +117,13 @@ HiddenOnBody = ∅
 - `FpbHands` 当前存在；
 - 骨名属于 mappable 集合。
 
-### `IsHandBone(ent, bone)`
-
-保留的短名称，等价于 `IsHandBoneMappable`。它回答“当前是否应映射到 FpbHands”，不是 `IsHandBoneStatic` 的区域判断。PhysBlood 的 `mapHandHit` 继续使用它即可；需要记录静态区域时使用 `IsHandBoneStatic`。
-
 ### 示例
 
 ```lua
 local p = LocalPlayer()
 
 -- 当前是否应把命中 bone remap 到 FpbHands
-local toHands = FirstPersonBody:IsHandBone(p, bone)
-
--- 静态手区域（可能包含 BodyExclusive）
-local inRegion = FirstPersonBody:IsHandBoneStatic(p, bone)
+local toHands = FirstPersonBody:IsHandBoneMappable(p, bone)
 
 -- 静态承诺可同名 remap 到 Hands
 local mappable = FirstPersonBody:IsHandBoneMappableStatic(p, bone)
@@ -146,9 +131,9 @@ local mappable = FirstPersonBody:IsHandBoneMappableStatic(p, bone)
 
 对 `df_hackclaw_arms.mdl`：
 
-- `ValveBiped.Bip01_L_UpperArm`：区域 true，mappable true
-- `ValveBiped.Bip01_L_Elbow`：区域 true，mappable false（Hands 模型没有同名骨，但作为 Body 子树一部分隐藏）
-- `ValveBiped.Bip01_Spine4`：区域 false，mappable false
+- `ValveBiped.Bip01_L_UpperArm`：mappable true
+- `ValveBiped.Bip01_L_Elbow`：mappable false（Hands 模型没有同名骨，但作为 Body 子树一部分隐藏）
+- `ValveBiped.Bip01_Spine4`：mappable false
 
 ## 映射失败时的行为
 
@@ -171,7 +156,7 @@ hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
 
 - `hidden = true`：Hands 成为 active provider，Body 隐藏 `B_sub`；`change.hands` 是新 Hands，`source = body`，`target = hands`。
 - `hidden = false`：Body 手臂可见，Hands 被清空（进入载具、Hands 失效或无法建立映射）；`change.previousHands` 在 callback 内仍有效，callback 返回后 `Clear()`；`source = previousHands`，`target = body`。
-- `FirstPersonBody.FirstPersonActiveChanged` 仍负责 active/死亡/观察者/第三人称/Config 关闭等生命周期。
+- `FirstPersonBody.FirstPersonActiveChanged` 仍负责 active/死亡/观察者/第三人称等生命周期。
 
 ## 缓存与调试
 
@@ -202,29 +187,29 @@ fpb_debug_hand_boundary
 API 对照：
 
 ```text
-lua_run_cl local p=LocalPlayer(); for _,n in ipairs({"ValveBiped.Bip01_L_UpperArm","ValveBiped.Bip01_L_Elbow","ValveBiped.Bip01_Spine4"}) do print(n,"region",FirstPersonBody:IsHandBoneStatic(p,n),"mappableStatic",FirstPersonBody:IsHandBoneMappableStatic(p,n),"active",FirstPersonBody:IsHandBone(p,n)) end
+lua_run_cl local p=LocalPlayer(); for _,n in ipairs({"ValveBiped.Bip01_L_UpperArm","ValveBiped.Bip01_L_Elbow","ValveBiped.Bip01_Spine4"}) do print(n,"mappableStatic",FirstPersonBody:IsHandBoneMappableStatic(p,n),"active",FirstPersonBody:IsHandBoneMappable(p,n)) end
 ```
 
 正常第一人称预期：
 
 ```text
-L_UpperArm  region true  mappableStatic true  active true
-L_Elbow     region true  mappableStatic false active false
-Spine4      region false mappableStatic false active false
+L_UpperArm  mappableStatic true  active true
+L_Elbow     mappableStatic false active false
+Spine4      mappableStatic false active false
 ```
 
 进入载具后：
 
-- `IsHandBoneStatic` / `IsHandBoneMappableStatic` 对区域/mappable 的返回值保持不变；
-- `IsHandBone` / `IsHandBoneMappable` 返回 false；
+- `IsHandBoneMappableStatic` 的返回值保持不变；
+- `IsHandBoneMappable` 返回 false；
 - `fpb_debug_hand_boundary` 仍显示相同 mapping。
 
 ### 隐藏集合一致性
 
-在正常第一人称、`FpbHands` 有效时，比较 Body 上的 NaN scale 与静态区域：
+在正常第一人称、`FpbHands` 有效时，比较 Body 上的 NaN scale 与 `IsBodyBoneHiddenStatic` 集合：
 
 ```text
-lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local function isnan(v) return v.x~=v.x or v.y~=v.y or v.z~=v.z end; local bad=0; for i=0,p:GetBoneCount()-1 do local region=FirstPersonBody:IsHandBoneStatic(p,i); local hidden=isnan(b:GetManipulateBoneScale(i) or Vector(1,1,1)); if region~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),region,hidden) end end; print("region-vs-hidden mismatches",bad)
+lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local function isnan(v) return v.x~=v.x or v.y~=v.y or v.z~=v.z end; local bad=0; for i=0,p:GetBoneCount()-1 do local hiddenStatic=FirstPersonBody:IsBodyBoneHiddenStatic(p,i); local hidden=isnan(b:GetManipulateBoneScale(i) or Vector(1,1,1)); if hiddenStatic~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),hiddenStatic,hidden) end end; print("hiddenStatic-vs-hidden mismatches",bad)
 ```
 
-预期在 Body 上 `region-vs-hidden mismatches 0`。注意：`IsHandBone` 是 mappable 判断，BodyExclusive 不应拿它来验证隐藏集合。
+预期在正常第一人称 Body 上 `hiddenStatic-vs-hidden mismatches 0`。

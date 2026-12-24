@@ -22,22 +22,24 @@
   Body/Hands prop 自己投阴影。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
   `cl_drawownshadow` 设为 1，让本地 Player 自己绘制阴影；离开 active 或 Shutdown 时恢复此前值。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
-- **基础状态抑制**：`App:IsFirstPersonActive` 在禁用、死亡、观察者、布娃娃或第三人称时关闭
+- **基础状态抑制**：`App:IsFirstPersonActive` 在死亡、观察者、布娃娃或第三人称时关闭
   Body/Hands/相机/瞄准/FOV 同步；抑制时 Body 与 Hands 会被清理，并在同一帧的 RenderScene
   阶段先设置 `NoDraw`。
 - **载具/无 Hands 模式**：`Player:InVehicle()` 为真或 Hands provider 不可用时清空
   `FpbHands`，并让 `FpbBody` 不隐藏手骨而是复制并显示 Body 手臂；Hands 恢复后按派生出的
-  完整 Body 子树隐藏。此时 `FirstPersonBody:IsHandBone` 返回 `false`，血液 remap 应走 Body。
+  完整 Body 子树隐藏。此时 `FirstPersonBody:IsHandBoneMappable` 返回 `false`，血液 remap 应走 Body。
 - **手骨可见性事件**：载具切换导致手骨隐藏状态变化时发出
   `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；`change.source` / `change.target`
   给出可迁移血液的实体，`previousHands` 在进入载具的 callback 内仍然有效。
-- **第一人称 active 事件**：死亡、观察者、布娃娃、第三人称、配置关闭等 active → suppressed
+- **第一人称 active 事件**：死亡、观察者、布娃娃、第三人称等 active → suppressed
   切换前发出 `FirstPersonBody.FirstPersonActiveChanged(player, change)`；`previousBody` /
   `previousHands` 在 callback 内仍然有效，callback 返回后才清理，`target` 为玩家。恢复 active
   时先创建新 Body/Hands 再发事件。
-- **手骨拓扑 API**：`IsHandBoneStatic` 返回区域（含 BodyExclusive）；`IsHandBoneMappableStatic`
-  返回同名交集（唯一 remap 承诺）；active 分流用 `IsHandBone` / `IsHandBoneMappable`。
-  静态查询不受 active/载具/Config.Enabled/实体当前是否存在影响，但依赖已注册的 Hands 模型拓扑。
+- **手骨与 Body 隐藏骨 API**：Hands 只保留 `IsHandBoneMappableStatic`（同名交集）与
+  `IsHandBoneMappable`（当前 active 可映射）。`IsBodyBoneHidden` 返回当前 FpbBody 上实际被
+  NaN shrink 的骨集合（手骨、头骨及未来规则并集），`IsBodyBoneHiddenStatic` 返回当前 Player/Body
+  模型按 hide 规则会被隐藏的集合。静态查询不受 active/载具/实体当前是否存在影响，但 Hands 部分
+  依赖已注册的 Hands 模型拓扑。
 - **动态 Hands 模型**：`FpbHands:Ensure` 从 `Player:GetHands():GetModel()` 取得当前模型；源 Hands
   模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
   `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
@@ -51,25 +53,35 @@
 ```text
 lua/
   autorun/client/
-    first-person_body.lua          -- 组合层：加载模块、注册 hook、协调 Body 与 Camera
+    first-person_body.lua          -- 入口：include fpb_runtime.lua
   first_person_body/client/
-    config.lua                     -- 共享配置：Enabled / BodyConfig / CameraConfig
+    fpb_runtime.lua                -- 懒加载模块、App 生命周期、hook 注册、fpb_disabled 切换
+    fpb_app.lua                    -- App 组合、公开查询 API、帧回调转发、_Shutdown
+    fpb_representation.lua         -- active/Body/Hands 表示状态机、可见性事件、Player 阴影
+    fpb_config.lua                 -- 内部配置（Body/Camera）+ 客户端 ConVar 定义表
+    charlene_log.lua               -- 客户端日志库（fpb_log_level 控制输出等级）
+    hands/fpb_hands.lua            -- FpbHands prop 生命周期与姿势同步
     body/
-      body.lua                     -- Body 的增删改查、模型重建、变换与自身骨骼同步
+      fpb_body.lua                 -- Body 的增删改查、模型重建、变换与自身骨骼同步
+      fpb_hand_bones.lua           -- 双模型手骨拓扑与 mapping
     camera/
-      eye_origin.lua               -- eyes 附件位置查询与按模型缓存
-      calc_view.lua                -- CalcView：移动相机 + Facepunch 视图调用链
-      view_model_view.lua          -- CalcViewModelView：viewmodel 位置修正 + Facepunch 调用链
+      fpb_camera_origin.lua        -- eyes 附件位置/骨骼查询与按模型缓存
+      fpb_calc_view.lua            -- CalcView：移动相机 + Facepunch 视图调用链
+      fpb_view_model_view.lua      -- CalcViewModelView：viewmodel 位置修正 + Facepunch 调用链
+      fpb_fov_sync.lua             -- FOV 同步（含 ARC9 适配）
+      fpb_aim_compensation.lua     -- 瞄准补偿
+      fpb_raw_view_preprocessor.lua -- raw 输入 pitch/载具 yaw 约束
+      fpb_view_state.lua           -- 相机状态快照
 ```
 
 ### 边界
 
 - `body/` 不引用 Camera、CalcView 或 RenderScene。
 - `camera/` 不引用 Body。
-- `first-person_body.lua` 里的 `FirstPersonBody` 是唯一的组合层：
-  - `Think` → `Body:Ensure`
-  - `RenderScene` → `Body:SetTransform`
-  - `CalcView` / `CalcViewModelView` → Camera 返回结果交回引擎
+- `fpb_runtime.lua` 只负责启动/停止 App 并注册 hooks；它不直接操作 Body/Camera 内部。
+- `fpb_app.lua` 是组合层与公开门面：持有所有模块，公开查询方法委托给各模块；
+  内部 hook 方法以 `_` 开头。
+- `fpb_representation.lua` 负责 `active` 推导、Body/Hands 生命周期与可见性状态机、事件和 Player 阴影。
 
 ## Body
 
@@ -115,9 +127,10 @@ lua/
 
 ## 配置
 
-- top-level：`FirstPersonBody.Config.Enabled`
-- body：`FirstPersonBody.Config.Body.RenderBoundsMin` / `RenderBoundsMax`
-- camera：`FirstPersonBody.Config.Camera.EyeAttachment`，默认 `"eyes"`
+- 内部配置对象 `FpbConfig` 在 `App.new` 内创建并传给子模块，不再通过 `FirstPersonBody.Config` 对外暴露。
+- body：`Body.RenderBoundsMin` / `RenderBoundsMax`
+- camera：`Camera.EyeAttachment`，默认 `"eyes"`
+- 启用/禁用只通过 `fpb_disabled` ConVar；已移除 `FirstPersonBody.Config.Enabled`。
 
 客户端 ConVar：
 
@@ -125,10 +138,9 @@ lua/
   `lua/first_person_body/client/fpb_config.lua` 的 `FpbConfig.ConVars`；业务模块只通过
   `FpbConfig.GetConVar(name)` 获取/创建 ConVar，不再在模块内重复默认值或范围。下方列表是
   这些定义的对外说明，修改默认值或范围时只改 `FpbConfig.ConVars`。
-- `fpb_disabled`：默认 `0`（客户端存档 + userinfo）；设为 `1` 时完全禁用本模块，运行中立即
-  执行 `Shutdown` 并移除全部 FPB 功能 hooks，清理 Body/Hands、恢复阴影与 FOV 同步；设回
-  `0` 时重新创建应用并注册 hooks。它区别于只关闭第一人称表示的
-  `FirstPersonBody.Config.Enabled`。userinfo 让服务器端的 hull 偏移模块也能读取禁用状态。
+- `fpb_disabled`：默认 `0`（客户端存档 + userinfo）；设为 `1` 时完全禁用本模块，runtime 立即
+  移除全部 FPB 功能 hooks，调用 App 清理 Body/Hands、恢复阴影与 FOV 同步并置空全局对象；设回
+  `0` 时重新创建应用并注册 hooks。userinfo 让服务器端的 hull 偏移模块也能读取禁用状态。
 - `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-16`–`16`；正数沿相机 forward 移动原点，
   负数沿反方向移动。
 - `fpb_camera_znear`：默认 `0`；`0` 沿用 CalcView 传入的原 znear，正数覆盖传给
@@ -165,16 +177,15 @@ lua/
 ```lua
 FirstPersonBody:GetBody()
 FirstPersonBody:GetHands()
-FirstPersonBody:IsHandBone(ent, bone) -- IsHandBoneMappable 的兼容别名
 FirstPersonBody:IsHandBoneMappable(ent, bone) -- 当前 active 且可同名映射到 Hands
-FirstPersonBody:IsHandBoneStatic(ent, bone) -- 静态手区域（含 BodyExclusive）
 FirstPersonBody:IsHandBoneMappableStatic(ent, bone) -- 静态同名可映射交集
 FirstPersonBody:IsBodyBoneHidden(ent, bone) -- 当前 FpbBody 上实际被 NaN shrink 的骨集合
 FirstPersonBody:IsBodyBoneHiddenStatic(ent, bone) -- 当前模型下默认会被 hide 规则的骨集合
-FirstPersonBody:ClearBody()
-FirstPersonBody:Shutdown()
-FirstPersonBody.Config
+FirstPersonBody:IsFirstPersonActive(ply)
 ```
+
+`_EnsureBody`、`_EnsureHands`、`_SyncBody`、`_SyncHands`、`_CalcView`、`_CalcViewModelView`、
+`_CreateMove`、`_Shutdown`、`_GetMappingInfo` 为内部方法，不属于对外 API。
 
 ## 暂不实现
 

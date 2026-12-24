@@ -18,7 +18,7 @@ if not fpb then return end
 
 - 所有 FPB 实体都是 clientside prop，不是持久实体。任何保存的引用在使用前都用 `IsValid` 检查。
 - 不要修改 FPB prop 的模型、父级、骨骼 scale 或移除它；需要挂效果时，记录实体与骨骼名，并通过事件在表示切换时迁移。
-- `ClearBody`、`ClearHands`、`Shutdown`、`Ensure*`、`Sync*` 等生命周期方法以及 `FirstPersonBody.*` 内部 hook ID 属于 FPB 自用接口，外部 addon 不应调用或覆盖。
+- 以 `_` 开头的方法和字段（如 `_EnsureBody`、`_EnsureHands`、`_SyncBody`、`_SyncHands`、`_CalcView`、`_Shutdown`、`_GetMappingInfo`）以及 `FirstPersonBody.*` 内部 hook ID 属于 FPB 自用接口，外部 addon 不应调用或覆盖。
 
 ## 完全禁用开关
 
@@ -27,15 +27,13 @@ fpb_disabled 0   -- 正常启用（默认，客户端存档 ConVar）
 fpb_disabled 1   -- 完全禁用 First Person Body
 ```
 
-这是模块级的开关，与 `FirstPersonBody.Config.Enabled` 不同：
-
-- `fpb_disabled 1` 可以在运行中立即生效：`FirstPersonBody:Shutdown()` 会移除 FPB 的 `Think` /
+- `fpb_disabled 1` 可以在运行中立即生效：runtime 会移除 FPB 的 `Think` /
   `RenderScene` / `CalcView` / `CalcViewModelView` / `CreateMove` hooks，清理 `FpbBody` /
   `FpbHands`，恢复 `cl_drawownshadow`，停止 FOV 同步并恢复进入 FPB 前的 `viewmodel_fov` 值，
   还原 ARC9 `GetViewModelFOV` 包装，重置瞄准补偿。此时 `_G.FirstPersonBody` 为 `nil`。
 - `fpb_disabled 0` 会重新创建应用并注册 hooks，不需要重连。
-- `FirstPersonBody.Config.Enabled = false` 只关闭第一人称表示，FPB hooks 和 FOV 同步仍会继续
-  执行；需要“像没有安装这个 addon 一样”的测试时使用 `fpb_disabled 1`。
+- `FirstPersonBody.Config` / `Config.Enabled` 已移除；启用状态统一由 `fpb_disabled` 决定，
+  禁用时按“未安装 FPB”处理（全局对象为 `nil`）。
 
 `fpb_disabled 1` 在启动时就已保存时，除只含定义表的 `fpb_config.lua` 外，FPB 功能模块不会被
 `include`，其他 FPB ConVar 也不会创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的
@@ -80,7 +78,6 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 
 查询 FPB 的第一人称表示是否应该工作。以下任一条件成立时返回 `false`：
 
-- `Config.Enabled == false`
 - 玩家无效或已死亡
 - `ply:ShouldDrawLocalPlayer()` 为真（第三人称）
 - 玩家处于观察者模式
@@ -119,7 +116,7 @@ bone 当前可 mappable 到 FpbHands -> FpbHands
 
 ### 手骨查询
 
-所有查询都接受：
+手骨查询只保留两个：
 
 - `ent`：有效的带骨骼实体，通常是 `LocalPlayer()` 或 FpbBody。
 - `bone`：骨骼索引，或该实体上的骨骼名字符串。
@@ -128,53 +125,41 @@ bone 当前可 mappable 到 FpbHands -> FpbHands
 
 | 方法 | 语义 | 受 active/载具影响 |
 |---|---|---|
-| `IsHandBoneStatic(ent, bone)` | 静态手区域：`B_sub ∪ HandsBranch` 的名字集合，包含 BodyExclusive（例如 Elbow）和 HandsExclusive | 否 |
 | `IsHandBoneMappableStatic(ent, bone)` | 静态可映射交集 `Mappable = H_sub ∩ B_sub`，唯一承诺可按同名骨切换/remap 的集合 | 否 |
 | `IsHandBoneMappable(ent, bone)` | 当前 active 且可映射到 FpbHands；要求第一人称 active、非载具、FpbHands 存在、骨属于 Mappable | 是 |
-| `IsHandBone(ent, bone)` | `IsHandBoneMappable` 的兼容短名称，等价语义 | 是 |
+
+旧的 `IsHandBone`（`IsHandBoneMappable` 的别名）和 `IsHandBoneStatic`（更宽的手区域）已移除。
 
 #### 推荐使用方式
 
-- 需要决定“这个命中点现在应该画在 FpbHands 还是 FpbBody 上”时：
-  - `IsHandBone` 或 `IsHandBoneMappable`。
+- 需要决定“这个命中点当前是否应 remap 到 FpbHands”时：
+  - `IsHandBoneMappable`。
 - 需要做同名骨 remap 的静态判断时：
   - `IsHandBoneMappableStatic`。
-- 只需要知道“是否属于手区域”、例如提前记录 Body 上的潜在 hand impact 时：
-  - `IsHandBoneStatic`。
 
 典型样例：
 
 ```lua
 local p = LocalPlayer()
 
-local inHandRegion = FirstPersonBody:IsHandBoneStatic(p, bone)
 local canRemapByBoneName = FirstPersonBody:IsHandBoneMappableStatic(p, bone)
 local shouldTargetHandsNow = FirstPersonBody:IsHandBoneMappable(p, bone)
 ```
 
 对 `df_hackclaw_arms.mdl` 的预期（其他 Hands 模型按实际骨架推导）：
 
-| 骨骼 | 区域 | MappableStatic | 正常第一人称 active |
-|---|---|---|---|
-| `ValveBiped.Bip01_L_UpperArm` | true | true | true |
-| `ValveBiped.Bip01_L_Elbow` | true | false | false |
-| `ValveBiped.Bip01_Spine4` | false | false | false |
+| 骨骼 | MappableStatic | 正常第一人称 active |
+|---|---|---|
+| `ValveBiped.Bip01_L_UpperArm` | true | true |
+| `ValveBiped.Bip01_L_Elbow` | false | false |
+| `ValveBiped.Bip01_Spine4` | false | false |
 
-`IsHandBoneStatic` 的静态语义是“不依赖 active/载具/Config.Enabled/实体当前是否存在”，但它依赖：
+`IsHandBoneMappableStatic` 的静态语义是“不依赖 active/载具/实体当前是否存在”，但它依赖：
 
 - 当前 LocalPlayer/Body 模型；
 - 已经注册的 FpbHands 模型拓扑。
 
 Hands 模型第一次成功创建并分析后，缓存会保留；即使之后进入载具清空了 `FpbHands`，静态查询仍然可用。在 Hands 拓扑首次建立之前，静态查询返回 `false`。当玩家模型改变时，映射会按新 Body 模型重新计算。Hands 模型不写死：`FpbHands` 使用 `Player:GetHands():GetModel()`；源 Hands 模型变化时会重建 prop，并按新 Hands 模型重新推导映射。
-
-### `FirstPersonBody.Config`
-
-```lua
-FirstPersonBody.Config.Enabled
-```
-
-- `Enabled` 是公开的状态开关。设置为 `false` 会让 FPB 在下一次状态更新时触发 inactive 流程，并发出 `FirstPersonActiveChanged`。
-- `Config.Body` 与 `Config.Camera` 是内部配置；对外 addon 应视为只读。
 
 ### 相机 ConVar
 
@@ -268,7 +253,7 @@ end)
 hook.Run("FirstPersonBody.FirstPersonActiveChanged", player, change)
 ```
 
-覆盖第一人称表示的清理与恢复，包括死亡、观察者、布娃娃、第三人称、`Config.Enabled = false` 等。
+覆盖第一人称表示的清理与恢复，包括死亡、观察者、布娃娃、第三人称等。
 
 `change` 字段（类型 `FpbFirstPersonActiveChange`）：
 
@@ -317,14 +302,14 @@ end)
 | 正常第一人称，映射有效 | true | 有效 | 有效 | true | Mappable 骨 |
 | 载具中 | true | 有效 | nil | false | false |
 | Hands 不可用/映射失败 | true | 有效 | nil | false | false |
-| 死亡/观察者/布娃娃/第三人称/Config 关闭 | false | nil（清理后） | nil | 不适用 | false |
+| 死亡/观察者/布娃娃/第三人称 | false | nil（清理后） | nil | 不适用 | false |
 
-静态查询（`IsHandBoneStatic`、`IsHandBoneMappableStatic`）在上述状态中不随 active/载具变化，只要对应模型对 mapping 已建立即可。
+静态查询（`IsHandBoneMappableStatic`、`IsBodyBoneHiddenStatic`）在上述状态中不随 active/载具变化；Hands 相关的静态结果仍要求对应模型对 mapping 已建立。
 
 ## 给血液/命中效果 addon 的建议
 
-1. 用 `IsHandBoneMappable`（或兼容别名 `IsHandBone`）判断当前命中是否应 remap 到 `FpbHands`。
-2. 用 `IsHandBoneMappableStatic` 判断是否真的存在同名 Hands 骨；`IsHandBoneStatic` 单独为 true 不能作为 remap 保证。
+1. 用 `IsHandBoneMappable` 判断当前命中是否应 remap 到 `FpbHands`。
+2. 用 `IsHandBoneMappableStatic` 判断是否真的存在同名 Hands 骨。
 3. 对 `FpbHands`/`FpbBody` 的伤害数据按骨骼名管理；不要缓存索引跨实体转换。
 4. 在 `HandBoneVisibilityChanged` 与 `FirstPersonActiveChanged` 的 callback 内完成旧实体数据迁移，callback 返回后旧实体可能被清理。
 5. 对 `BoneToLocal` / `BoneToWorld` 得到的坐标做 NaN 检查；FPB 的拓扑/映射 API 不保证任意模型在运行时的骨骼矩阵一定有效。
@@ -333,7 +318,8 @@ end)
 ## 兼容性说明
 
 - 旧的 `HAND_BONE_ROOT_NAMES` 静态 park 列表已移除，不再作为公共依赖。
-- `IsHandBoneStatic` 仍表示静态手区域，但现在由 Hands/Body 骨架拓扑推导；它不是 mappable 集合。
-- `IsHandBone` 已明确为当前 active 的 mappable 查询语义，与 `IsHandBoneMappable` 等价。旧代码若把 `IsHandBone` 当作“区域分类”，应改用 `IsHandBoneStatic`。
+- `IsHandBone` 与 `IsHandBoneStatic` 已移除，只保留 `IsHandBoneMappable` 与 `IsHandBoneMappableStatic`。
+- `FirstPersonBody.Config` / `Config.Enabled` 已移除；启用状态统一使用 `fpb_disabled`。
+- 内部生命周期方法改为 `_` 前缀（如 `_EnsureBody`、`_SyncBody`、`_CalcView`、`_Shutdown`），不属于外部 API。
 - 两个 hook 事件名、字段名与“旧实体在 callback 内保持有效”的保证保持稳定；新增字段属于兼容扩展。
 - FPB 只提供客户端公共 API；不存在服务器侧等价对象。
