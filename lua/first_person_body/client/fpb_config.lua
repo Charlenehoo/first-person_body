@@ -14,7 +14,6 @@
 ---@field max number|nil
 
 ---@class FpbConfig
----@field Enabled boolean
 ---@field Body FpbBodyConfig
 ---@field Camera FpbCameraConfig
 local FpbConfig = {}
@@ -175,8 +174,6 @@ end
 ---@return FpbConfig
 function FpbConfig.new()
     return setmetatable({
-        Enabled = true,
-
         -- A generous fixed render box keeps the clientside prop from being culled
         -- while its bone matrices are placed independently of its entity origin.
         Body = {

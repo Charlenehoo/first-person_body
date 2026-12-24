@@ -45,12 +45,12 @@ end
 concommand.Add("fpb_debug_hand_boundary", function()
     local fpb = FirstPersonBody
     local ply = LocalPlayer()
-    if not (fpb and fpb.GetMappingInfo and IsValid(ply)) then
+    if not (fpb and fpb._GetMappingInfo and IsValid(ply)) then
         print("[FPB][HandBoundary] unavailable")
         return
     end
 
-    local info = fpb:GetMappingInfo(ply)
+    local info = fpb:_GetMappingInfo(ply)
     if not info then
         print("[FPB][HandBoundary] no mapping info")
         return
