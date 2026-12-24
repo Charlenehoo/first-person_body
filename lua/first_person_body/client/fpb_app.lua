@@ -17,7 +17,6 @@ local FpbRepresentationClass = include("first_person_body/client/fpb_representat
 ---@field private _hands FpbHands
 ---@field private _calcView FpbCalcView
 ---@field private _viewModelView FpbViewModelView
----@field private _eyeOrigin FpbCameraOrigin
 ---@field private _fovSync FpbFovSync
 ---@field private _aimCompensation FpbAimCompensation
 ---@field private _rawViewPreprocessor FpbRawViewPreprocessor
@@ -43,12 +42,11 @@ function App.new()
         _hands = hands,
         _calcView = FpbCalcViewClass.new(eyeOrigin, aimCompensation, viewState),
         _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
-        _eyeOrigin = eyeOrigin,
         _fovSync = FpbFovSyncClass.new(viewState),
         _aimCompensation = aimCompensation,
         _rawViewPreprocessor = rawViewPreprocessor,
         _viewState = viewState,
-        _representation = FpbRepresentationClass.new(body, hands, handBoneSet, eyeOrigin),
+        _representation = FpbRepresentationClass.new(body, hands, handBoneSet),
     }, App)
 end
 
@@ -108,26 +106,6 @@ function App:IsHandBoneMappable(ent, bone)
     if ply:InVehicle() then return false end
     if not self._hands:Get() then return false end
     return self:IsHandBoneMappableStatic(ent, bone)
-end
-
---- True iff this bone is currently hidden/shrunk on the FpbBody. Includes all
---- hide reasons: hands, head, and any future Body hide rules.
----@param ent Entity Player or FpbBody
----@param bone integer|string
----@return boolean
-function App:IsBodyBoneHidden(ent, bone)
-    return self._body:IsBoneHidden(ent, bone)
-end
-
---- Model-static "would be hidden on Body when FPB applies its hide rules" for
---- the current Player/Body model, independent of active/vehicle/Body existence.
----@param ent Entity Player or FpbBody
----@param bone integer|string
----@return boolean
-function App:IsBodyBoneHiddenStatic(ent, bone)
-    local ply = LocalPlayer()
-    if not IsValid(ply) then return false end
-    return self._body:IsBoneHiddenStatic(ent, bone, self._eyeOrigin:GetEyeBone(ply))
 end
 
 function App:_EnsureBody()

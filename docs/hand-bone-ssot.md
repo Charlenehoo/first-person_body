@@ -206,10 +206,10 @@ Spine4      mappableStatic false active false
 
 ### 隐藏集合一致性
 
-在正常第一人称、`FpbHands` 有效时，比较 Body 上被修改过的 scale（手骨 NaN、头骨 0）与 `IsBodyBoneHiddenStatic` 集合：
+在正常第一人称、`FpbHands` 有效时，比较 Body 上的 NaN scale 与 mapping.hiddenSet：
 
 ```text
-lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local bad=0; for i=0,p:GetBoneCount()-1 do local hiddenStatic=FirstPersonBody:IsBodyBoneHiddenStatic(p,i); local s=b:GetManipulateBoneScale(i); local hidden=s~=nil and (s.x~=1 or s.y~=1 or s.z~=1); if hiddenStatic~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),hiddenStatic,hidden) end end; print("hiddenStatic-vs-hidden mismatches",bad)
+lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); local info=FirstPersonBody:_GetMappingInfo(p); if not IsValid(b) or not info or not info.hiddenSet then print("no body or mapping") return end local function isnan(v) return v.x~=v.x or v.y~=v.y or v.z~=v.z end local bad=0; for i=0,p:GetBoneCount()-1 do local region=info.hiddenSet[i] or false; local hidden=isnan(b:GetManipulateBoneScale(i) or Vector(1,1,1)); if region~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),region,hidden) end end; print("hiddenSet-vs-hidden mismatches",bad)
 ```
 
-预期在正常第一人称 Body 上 `hiddenStatic-vs-hidden mismatches 0`。
+预期在 Body 上 `hiddenSet-vs-hidden mismatches 0`。

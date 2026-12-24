@@ -245,7 +245,7 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
 - `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
 - `IsHandBoneMappable` 返回 `false`，因为 `FpbHands` 不再 active
-- `IsHandBoneMappableStatic` / `IsBodyBoneHiddenStatic` 不受抑制状态影响，使用已缓存的模型对 mapping
+- `IsHandBoneMappableStatic` 不受抑制状态影响，使用已缓存的模型对 mapping
 
 ### 4.6 载具手骨模式
 
