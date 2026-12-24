@@ -45,13 +45,12 @@ end
 concommand.Add("fpb_debug_hand_boundary", function()
     local fpb = FirstPersonBody
     local ply = LocalPlayer()
-    local set = fpb and fpb._handBoneSet
-    if not (set and set.GetMappingInfo and IsValid(ply)) then
+    if not (fpb and fpb.GetMappingInfo and IsValid(ply)) then
         print("[FPB][HandBoundary] unavailable")
         return
     end
 
-    local info = set:GetMappingInfo(ply)
+    local info = fpb:GetMappingInfo(ply)
     if not info then
         print("[FPB][HandBoundary] no mapping info")
         return
@@ -105,7 +104,7 @@ concommand.Add("fpb_debug_hands_compare", function()
     print("[FPB][debug] GetHands comparison queued; it will print on the next PostDrawPlayerHands call")
 end)
 
-hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands, vm, ply, wep, flags)
+hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands, _, ply, wep, _)
     if not pending then return end
     if not IsValid(hands) or not IsValid(ply) then return end
 
@@ -145,7 +144,7 @@ hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands
     end
 end)
 
-hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandsCompare", function(hookHands, vm, ply, wep, flags)
+hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandsCompare", function(hookHands, _, ply, _, _)
     if not pendingCompare then return end
     if not IsValid(hookHands) or not IsValid(ply) then return end
 

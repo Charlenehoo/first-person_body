@@ -105,7 +105,7 @@ end
 ---@param hands Entity|nil
 ---@return Entity|nil
 function App:CacheHandsTopology(hands)
-    if IsValid(hands) then
+    if hands and hands:IsValid() then
         self._handBoneSet:RegisterHandsEntity(hands)
     end
     return hands
@@ -345,12 +345,20 @@ function App:GetHands()
     return self._hands:Get()
 end
 
----@param app FirstPersonBody
+--- Returns the full hand/body mapping record, including an invalid result and
+--- its reason, for diagnostics. Normal queries use the IsHandBone* APIs.
+---@param bodyEnt Entity
 ---@return FpbHandBoneMapping|nil
-local function GetLocalHandMapping(app)
+function App:GetMappingInfo(bodyEnt)
+    return self._handBoneSet:GetMappingInfo(bodyEnt)
+end
+
+---@param handBoneSet FpbHandBoneSet
+---@return FpbHandBoneMapping|nil
+local function GetLocalHandMapping(handBoneSet)
     local ply = LocalPlayer()
     if not IsValid(ply) then return nil end
-    return app._handBoneSet:GetMapping(ply)
+    return handBoneSet:GetMapping(ply)
 end
 
 --- Returns true when `bone` belongs to the static hand region derived from the
@@ -367,7 +375,7 @@ end
 ---@param bone integer|string Bone index, or a bone name resolved on `ent`.
 ---@return boolean
 function App:IsHandBoneStatic(ent, bone)
-    local mapping = GetLocalHandMapping(self)
+    local mapping = GetLocalHandMapping(self._handBoneSet)
     if not mapping then return false end
     return self._handBoneSet:IsNameInSet(ent, bone, mapping.regionNames)
 end
@@ -379,7 +387,7 @@ end
 ---@param bone integer|string Bone index, or a bone name resolved on `ent`.
 ---@return boolean
 function App:IsHandBoneMappableStatic(ent, bone)
-    local mapping = GetLocalHandMapping(self)
+    local mapping = GetLocalHandMapping(self._handBoneSet)
     if not mapping then return false end
     return self._handBoneSet:IsNameInSet(ent, bone, mapping.mappableNames)
 end
@@ -551,6 +559,10 @@ function App:Shutdown()
     end
 end
 
+function App:StartFovSync()
+    self._fovSync:Start()
+end
+
 local app = nil
 
 local function StartFirstPersonBody()
@@ -559,7 +571,7 @@ local function StartFirstPersonBody()
     LoadModules()
     app = App.new()
     _G.FirstPersonBody = app
-    app._fovSync:Start()
+    app:StartFovSync()
 
     hook.Add("Think", HOOK_PREFIX .. "EnsureBody", function()
         app:EnsureBody()
