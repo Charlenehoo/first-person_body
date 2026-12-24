@@ -161,7 +161,7 @@ end
 ---@return boolean
 function App:IsFirstPersonActive(ply)
     if not self.Config.Enabled then return false end
-    if not IsValid(ply) then return false end
+    if not ply or not ply:IsValid() then return false end
     if not ply:Alive() then return false end
     if ply:ShouldDrawLocalPlayer() then return false end
 
@@ -211,7 +211,7 @@ end
 --- same "old entities remain valid during the callback" guarantee.
 ---@param ply Player|nil
 function App:UpdateRepresentation(ply)
-    if not IsValid(ply) then
+    if not ply or not ply:IsValid() then
         self._firstPersonActive = nil
         self._handBonesHidden = nil
         self:SetOwnShadowActive(false)
@@ -229,8 +229,8 @@ function App:UpdateRepresentation(ply)
         if previousActive == true then
             local previousBody = self._body:Get()
             local previousHands = self._hands:Get()
-            if IsValid(previousBody) then previousBody:SetNoDraw(true) end
-            if IsValid(previousHands) then previousHands:SetNoDraw(true) end
+            if previousBody and previousBody:IsValid() then previousBody:SetNoDraw(true) end
+            if previousHands and previousHands:IsValid() then previousHands:SetNoDraw(true) end
 
             hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
                 player = ply,
@@ -461,14 +461,14 @@ function App:SyncBody(origin, angles)
 
     if not self:IsFirstPersonActive(ply) then
         local body = self._body:Get()
-        if IsValid(body) then
+        if body and body:IsValid() then
             body:SetNoDraw(true)
         end
         return
     end
 
     local body = self._body:Get()
-    if IsValid(body) then
+    if body and body:IsValid() then
         body:SetNoDraw(false)
     end
     self._body:SetTransform(origin, angles)
@@ -478,14 +478,14 @@ function App:SyncHands()
     local ply = LocalPlayer()
     if not self:IsFirstPersonActive(ply) or ply:InVehicle() then
         local hands = self._hands:Get()
-        if IsValid(hands) then
+        if hands and hands:IsValid() then
             hands:SetNoDraw(true)
         end
         return
     end
 
     local hands = self._hands:Get()
-    if IsValid(hands) then
+    if hands and hands:IsValid() then
         hands:SetNoDraw(false)
     end
 

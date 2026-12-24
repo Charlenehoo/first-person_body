@@ -110,7 +110,7 @@ end
 ---@param ply Player
 local function PrintBodyBounds(fpb, ply)
     local body = fpb:GetBody()
-    if not IsValid(body) then
+    if not body or not body:IsValid() then
         print("[FPB][Bounds] body=nil")
         return
     end

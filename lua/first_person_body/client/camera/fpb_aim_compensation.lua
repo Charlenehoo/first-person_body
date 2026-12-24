@@ -40,16 +40,19 @@ function FpbAimCompensation:OnCreateMove(cmd)
     end
 
     local rawAngles = cmd:GetViewAngles()
-    if not self._cameraAngles or not self._lastAimAngles then
-        self._cameraAngles = Angle(rawAngles)
-        self._lastAimAngles = Angle(rawAngles)
+    local cameraAngles = self._cameraAngles
+    local lastAimAngles = self._lastAimAngles
+    if not cameraAngles or not lastAimAngles then
+        cameraAngles = Angle(rawAngles)
+        lastAimAngles = Angle(rawAngles)
+        self._cameraAngles = cameraAngles
+        self._lastAimAngles = lastAimAngles
     end
 
-    local cameraAngles = self._cameraAngles
     cameraAngles.y = cameraAngles.y
-        + math.AngleDifference(rawAngles.y, self._lastAimAngles.y)
+        + math.AngleDifference(rawAngles.y, lastAimAngles.y)
     cameraAngles.p = math.Clamp(
-        cameraAngles.p + math.AngleDifference(rawAngles.p, self._lastAimAngles.p),
+        cameraAngles.p + math.AngleDifference(rawAngles.p, lastAimAngles.p),
         -89,
         89
     )

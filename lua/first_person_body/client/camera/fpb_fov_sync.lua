@@ -81,8 +81,8 @@ end
 ---@param ply Player|nil
 ---@param enabled boolean
 function FpbFovSync:SyncActiveWeapon(ply, enabled)
-    local weapon = enabled and IsValid(ply) and ply:GetActiveWeapon() or nil
-    if not IsValid(weapon) or not weapon.ARC9 then
+    local weapon = enabled and ply and ply:IsValid() and ply:GetActiveWeapon() or nil
+    if not weapon or not weapon:IsValid() or not weapon.ARC9 then
         self:RestorePatchedWeapon()
         return
     end
@@ -90,7 +90,7 @@ function FpbFovSync:SyncActiveWeapon(ply, enabled)
     if weapon == self._patchedWeapon then return end
     self:RestorePatchedWeapon()
 
-    local original = weapon.GetViewModelFOV
+    local original = weapon and weapon.GetViewModelFOV
     if type(original) ~= "function" then return end
 
     self._patchedWeapon = weapon

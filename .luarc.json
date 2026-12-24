@@ -1,0 +1,77 @@
+{
+  "$schema": "./schema/LuaLS/vscode-lua/master/setting/schema.json",
+  "workspace.library": [
+    "C:/Users/CharleneHoo/Dev/Gmod-reference/2026-05-29_06-23-16.lua"
+  ],
+  "runtime.version": "LuaJIT",
+  "hint.enable": true,
+
+  "format.enable": true,
+  "format.defaultConfig": {
+    // ── 基本 ──
+    "indent_style": "space", // space | tab
+    "indent_size": "4", // 仅 space 有效，默认 4
+    "tab_width": "4", // 仅 tab 有效
+    "quote_style": "double", // none | single | double
+    "call_arg_parentheses": "keep", // keep|remove|remove_table_only|remove_string_only|always
+    "continuation_indent": "4", // 长表达式续行缩进，默认 4，常见 8
+    "max_line_length": "120", // 超宽换行阈值
+    "end_of_line": "auto", // CRLF|CR|LF|auto（neovim 用户建议不写或 "unset"）
+    "trailing_table_separator": "keep", // keep|never|always|smart
+    "detect_end_of_line": "true",
+    "insert_final_newline": "true",
+
+    // ── 空白 ──
+    "space_around_table_field_list": "false", // { 1, 2 } vs {1, 2}
+    "space_before_attribute": "true", // t <const> vs t<const>
+    "space_before_function_open_parenthesis": "false",
+    "space_before_function_call_open_parenthesis": "false",
+    "space_before_closure_open_parenthesis": "false",
+    "space_before_function_call_single_arg": "true", // f "x" 前的空格
+    "space_before_open_square_bracket": "false",
+    "space_inside_function_call_parentheses": "false",
+    "space_inside_function_param_list_parentheses": "false",
+    "space_inside_square_brackets": "false",
+    "space_around_table_append_operator": "false", // t[#t+1] vs t[#t + 1]
+    "ignore_spaces_inside_function_call": "false",
+    "space_before_inline_comment": "1",
+
+    // ── 运算符空白 ──
+    "space_around_math_operator": "true",
+    "space_after_comma": "true",
+    "space_after_comma_in_for_statement": "true",
+    "space_around_concat_operator": "true",
+
+    // ── 对齐 ──
+    "align_call_args": "false",
+    "align_function_params": "true",
+    "align_continuous_assign_statement": "false",
+    "align_continuous_rect_table_field": "false",
+    "align_if_branch": "false",
+    "align_array_table": "false",
+
+    // ── 其它缩进 ──
+    "never_indent_before_if_condition": "false",
+    "never_indent_comment_on_if_branch": "false",
+
+    // ── 语句间行距（min(n) | keep | fixed(n) | max(n)）──
+    "line_space_after_if_statement": "keep",
+    "line_space_after_do_statement": "keep",
+    "line_space_after_while_statement": "keep",
+    "line_space_after_repeat_statement": "keep",
+    "line_space_after_for_statement": "keep",
+    "line_space_after_local_or_assign_statement": "keep",
+    "line_space_after_function_statement": "fixed(2)",
+    "line_space_after_expression_statement": "keep",
+    "line_space_after_comment": "keep",
+
+    // ── 换行 ──
+    "break_all_list_when_line_exceed": "false", // 仅 table，超宽时逐项换行
+    "auto_collapse_lines": "false", // 仅 table，短 table 收成一行
+
+    // ── 偏好 ──
+    "ignore_space_after_colon": "false",
+    "remove_call_expression_list_finish_comma": "false",
+    "end_statement_with_semicolon": "keep" // keep|always|same_line|replace_with_newline
+  }
+}
