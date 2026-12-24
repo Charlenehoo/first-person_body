@@ -173,10 +173,8 @@ function FpbBody:SetHiddenHeadBone(bone)
     local headBones = CollectBoneSubtree(body, bone)
     if not headBones then return end
 
-    local nan = 0 / 0
-    local nanScale = Vector(nan, nan, nan)
     for boneIndex in pairs(headBones) do
-        body:ManipulateBoneScale(boneIndex, nanScale)
+        body:ManipulateBoneScale(boneIndex, vector_origin)
     end
     self._manipulatedHeadBones = headBones
     log.Info(string.format(

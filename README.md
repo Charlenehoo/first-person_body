@@ -54,7 +54,7 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 
 - Body 使用 LocalPlayer 当前模型，骨骼矩阵直接复制 Player。
 - 在正常第一人称、载具中或 Hands provider 不可用时，Body 都可能存在；是否隐藏手臂取决于当前表示状态。
-- 当前第一人称 Body 会以 Player `eyes` 附件绑定骨为根，用 NaN bone scale 隐藏整个头部子树；该隐藏只作用于 Body，不修改 Player 骨骼、Attachment 或命中判定。
+- 当前第一人称 Body 会以 Player `eyes` 附件绑定骨为根，用 zero bone scale 收缩整个头部子树；该隐藏只作用于 Body，不修改 Player 骨骼、Attachment 或命中判定。
 - 不要调用 `GetBody():Remove()`。
 
 ### `FirstPersonBody:GetHands()`
@@ -88,7 +88,7 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 ### 头部隐藏与 Body 隐藏骨查询
 
 FPB 在第一人称 Body 上，以 Player 的 `eyes` 附件绑定骨（`GetAttachment(eyes).Bone`）为根，
-对该骨及其整个子树应用 NaN bone scale。它只影响 Body 的视觉几何，不修改 Player 骨骼、Attachment
+对该骨及其整个子树应用 zero bone scale。它只影响 Body 的视觉几何，不修改 Player 骨骼、Attachment
 或服务端命中判定，也不依赖硬编码的 `ValveBiped.Bip01_Head1`。
 
 当前 Body 的隐藏规则包括手骨（由 Hands/Body mapping 推导）和头部子树（由 `eyes` 附件骨推导）。
