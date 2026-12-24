@@ -2,6 +2,11 @@
 
 日期：2026-12-22
 
+> **历史文档**：这是 Phase 1 当时的基线快照。文中的“暂不实现”“已知预期现象”以及
+> “第一人称不处理状态抑制/手部/viewmodel 兼容/阴影”等描述已不代表当前 `main`。
+> 已将状态抑制、`FpbHands`、viewmodel 链、手骨拓扑 API 和 Player 自身阴影纳入后续实现。
+> 当前行为请以 [current-implementation.md](current-implementation.md) 和 [README.md](../README.md) 为准。
+
 本阶段是对参考 First Person Body（workshop 3104967124）的最小重写，**不复刻它的全部行为**。
 
 ## 范围决定
@@ -126,7 +131,8 @@ lua/
 6. 调整 `FirstPersonBody.Config.Enabled` 后，下一帧应体现修改。
 7. 使用带自定义 `WEAPON:CalcView` 的武器时，视图应同时保留武器调整与 eyes 附件相机修正。
 
-已知的预期现象（第一阶段按设计不处理）：
+以下是 Phase 1 当时按设计不处理的已知现象（历史状态；其中状态抑制、手部/viewmodel 兼容和
+Player 自身阴影已在后续阶段实现）：
 
 - 第一人称不穿模依赖移动相机到 `eyes` 附件；`CalcView` 的 origin 与原始 `EyePos` 不一致，射击射线需要后续单独对齐。
 - 第三人称、死亡、载具中 Body 仍可能被绘制，因为还没有状态抑制逻辑。

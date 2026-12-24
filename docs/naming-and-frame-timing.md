@@ -57,6 +57,7 @@ gamemode 的对应近/远裁剪距离）。
 - convar：`fpb_eye_origin_forward_offset`（默认 0，正负方向偏移）
 - convar：`fpb_camera_znear`（默认 0，0 继承；正数覆盖）
 - convar：`fpb_camera_zfar`（默认 0，0 继承；正数覆盖）
+- convar：`fpb_body_shadow`（默认 1；active 时借用 Player 自身阴影，对应临时 `cl_drawownshadow`）
 
 ### 1.2 刻意保留的差异
 

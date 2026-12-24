@@ -131,6 +131,7 @@ FirstPersonBody.Config.Enabled
 | `fpb_eye_origin_forward_offset` | `0` | 沿相机 forward 移动相机原点的距离，范围 -16–16；负数表示反方向偏移，0 不使用偏移 |
 | `fpb_camera_znear` | `0` | 0 沿用 CalcView 传入的 znear；正数覆盖传给 `gamemode:CalcView` 的 znear，范围 0–64 |
 | `fpb_camera_zfar` | `0` | 0 沿用 CalcView 传入的 zfar；正数覆盖传给 `gamemode:CalcView` 的 zfar，范围 0–65536 |
+| `fpb_body_shadow` | `1` | 第一人称 active 时让本地 Player 使用自身阴影（临时设置 `cl_drawownshadow 1`）；0 不启用，退出 active 或 Shutdown 时恢复此前值 |
 
 注意：已经保存在本机 config 中的旧值不会被新的默认值自动覆盖；如需恢复默认，显式将对应
 ConVar 设为 `0`。
