@@ -75,6 +75,26 @@ conventional: 如 `chore(AGENTS): 添加了提交规范`
 
 不做纯 lua 环境的 mock 测试, 所有测试由用户在 GarrysMod runtime 中进行
 
+## LuaLS 检查
+
+- 使用 VS Code 扩展 `sumneko.lua` 自带的 `lua-language-server.exe`（当前为 3.19.4）。可用 `code --locate-extension sumneko.lua` 定位扩展目录，可执行文件在 `server/bin/lua-language-server.exe`。
+- 项目根目录的 `.luarc.json` 是唯一配置来源；其 `workspace.library` 指向当前 GMod API stub，`$schema` 指向仓库内的 `schema/LuaLS/vscode-lua/master/setting/schema.json`。不要用临时配置或用户级 VS Code 配置代替项目配置。
+- 修改 Lua 代码后运行全项目诊断（PowerShell 示例）：
+
+  ```powershell
+  $ls = '<lua-language-server.exe 路径>'
+  $out = Join-Path $env:TEMP 'fpb-luals.json'
+  & $ls '--check=<仓库绝对路径>' --configpath=.luarc.json --checklevel=Hint --check_format=json --check_out_path=$out --logpath=(Join-Path $env:TEMP 'fpb-luals-log')
+  ```
+
+  随后读取 `$out`（按文件列出 diagnostics）。有问题时退出码为 1，0 条时为 0。
+
+- 目标保持全项目 0 条诊断；若因故保留诊断，必须在答复中说明具体 `code` 和原因。
+- 同时用 `luac -p` 检查修改过的 Lua 文件，并运行 `git diff --check`。
+- 第三方 MOD 注入到 GMod 基础类型上的字段集中声明在仓库根目录的 `Type.lua`（`---@meta`），不要在业务文件里重复注入。
+- LuaLS 不知道 `IsValid(nil)` 返回 `false`；对可能为 nil 的实体，用 `foo and foo:IsValid()` / `not foo or not foo:IsValid()` 的形式做 nil 收窄，而不是 `IsValid(foo)`。
+- LuaLS 诊断不能替代 GarrysMod runtime 测试；运行时行为仍由用户在游戏中验证。
+
 ## 实验分支约定
 
 后续实验性功能必须新开 Git 分支开发，不要直接在主分支上实验；验证通过并经用户确认后再合并回 `main`。
