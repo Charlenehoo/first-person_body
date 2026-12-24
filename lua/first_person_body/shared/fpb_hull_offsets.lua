@@ -116,9 +116,8 @@ local function ApplyToPlayer(ply, offsets)
     if not IsValid(ply) then return end
 
     local plyTable = ply:GetTable()
-    local active = offsets ~= nil and (offsets.x ~= 0 or offsets.y ~= 0 or offsets.z ~= 0)
 
-    if not active then
+    if not offsets or (offsets.x == 0 and offsets.y == 0 and offsets.z == 0) then
         if plyTable[BASE_STANDING_MIN] ~= nil then
             RestoreBaseHull(ply, plyTable)
         end
