@@ -89,6 +89,7 @@ gamemode 的对应近/远裁剪距离）。
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
 | FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
 | 客户端 ConVar 定义 | `FpbConfig.ConVars`（`fpb_config.lua`）：名称、默认值、存档、help、范围；统一通过 `FpbConfig.GetConVar(name)` 获取/创建 |
+| 手动 hull 偏移 | `FpbConfig.ConVars` 的 `fpb_hull_offset_x/y/z`（userinfo）+ `shared/fpb_hull_offsets.lua`；每个 Player 的基线保存在 `ply:GetTable()` 的 `fpbHullOffsetBase*` 字段 |
 
 ## 3. 每帧数据时序
 

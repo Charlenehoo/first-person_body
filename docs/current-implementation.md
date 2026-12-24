@@ -116,9 +116,10 @@ lua/
   `lua/first_person_body/client/fpb_config.lua` 的 `FpbConfig.ConVars`；业务模块只通过
   `FpbConfig.GetConVar(name)` 获取/创建 ConVar，不再在模块内重复默认值或范围。下方列表是
   这些定义的对外说明，修改默认值或范围时只改 `FpbConfig.ConVars`。
-- `fpb_disabled`：默认 `0`（客户端存档）；设为 `1` 时完全禁用本模块，运行中立即执行
-  `Shutdown` 并移除全部 FPB 功能 hooks，清理 Body/Hands、恢复阴影与 FOV 同步；设回 `0` 时
-  重新创建应用并注册 hooks。它区别于只关闭第一人称表示的 `FirstPersonBody.Config.Enabled`。
+- `fpb_disabled`：默认 `0`（客户端存档 + userinfo）；设为 `1` 时完全禁用本模块，运行中立即
+  执行 `Shutdown` 并移除全部 FPB 功能 hooks，清理 Body/Hands、恢复阴影与 FOV 同步；设回
+  `0` 时重新创建应用并注册 hooks。它区别于只关闭第一人称表示的
+  `FirstPersonBody.Config.Enabled`。userinfo 让服务器端的 hull 偏移模块也能读取禁用状态。
 - `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-16`–`16`；正数沿相机 forward 移动原点，
   负数沿反方向移动。
 - `fpb_camera_znear`：默认 `0`；`0` 沿用 CalcView 传入的原 znear，正数覆盖传给
@@ -130,6 +131,11 @@ lua/
 - `fpb_vehicle_yawlock`：默认 `1`；载具内对 `CUserCmd` 的 yaw 做 EC2 风格的夹紧，中心为渲染身体
   的朝向（pod 为 0，其余为 90），不改变 pitch/roll。
 - `fpb_vehicle_yawlock_max`：默认 `65`，范围 `5`–`180`；载具 yaw 相对中心的最大允许偏转角。
+- `fpb_hull_offset_x` / `fpb_hull_offset_y` / `fpb_hull_offset_z`：默认 `0`，范围 `-64`–`64`，
+  客户端存档 + userinfo；手动给站立和蹲姿 `Player:SetHull` mins/maxs 的对应轴加偏移。
+  `shared/fpb_hull_offsets.lua` 在客户端修改 `LocalPlayer`，服务器按
+  `Player:GetInfoNum` 修改每个玩家的 hull；三个值都为 0 时恢复应用前的 hull 基线。
+  方向是 SetHull 的玩家原点 AABB 轴，不随 view/yaw 旋转；不做墙壁 trace 等自动调整。
 
 ## Hook ID
 
@@ -137,6 +143,7 @@ lua/
 - `FirstPersonBody.SyncBody`（`RenderScene`）
 - `FirstPersonBody.CalcView`（`CalcView`）
 - `FirstPersonBody.CalcViewModelView`（`CalcViewModelView`）
+- `FirstPersonBody.HullOffsets`（`Think`，双端：应用手动 hull 偏移）
 - `FirstPersonBody.HandBoneVisibilityChanged`（hook.Run：Hands provider / Body 手骨隐藏状态变化）
 - `FirstPersonBody.FirstPersonActiveChanged`（hook.Run：第一人称表示清理/恢复）
 

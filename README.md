@@ -39,7 +39,9 @@ fpb_disabled 1   -- 完全禁用 First Person Body
 
 `fpb_disabled 1` 在启动时就已保存时，除只含定义表的 `fpb_config.lua` 外，FPB 功能模块不会被
 `include`，其他 FPB ConVar 也不会创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的
-change callback。运行中先启用再禁用时，已创建的模块 ConVar 会保留，但不会挂载功能 hook，也
+change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩家的禁用状态；共享的 hull
+偏移 autorun 仍会加载并挂一个轻量 `Think`，但禁用时不会创建 hull ConVar，还会把已应用的偏移
+恢复为基线。运行中先启用再禁用时，已创建的模块 ConVar 会保留，但不会挂载 FPB 功能 hook，也
 不会创建 Body/Hands 实体。该值保存到客户端配置，测试完后记得设回 `0`。
 
 ## 公开对象与方法
@@ -159,6 +161,26 @@ FirstPersonBody.Config.Enabled
 
 注意：已经保存在本机 config 中的旧值不会被新的默认值自动覆盖；如需恢复默认，显式将对应
 ConVar 设为 `0`。
+
+### Hull 偏移 ConVar（实验）
+
+这三个客户端存档 ConVar 同时带 userinfo 标志，服务器通过 `Player:GetInfoNum` 读取同一玩家的
+值。客户端在自己的 realm 修改 `LocalPlayer` 的 hull，服务器对每个玩家应用其客户端给出的值，
+两端都调用 `Player:SetHull` / `Player:SetHullDuck`。需要服务器也安装本 addon。
+
+| ConVar | 默认值 | 说明 |
+|---|---|---|
+| `fpb_hull_offset_x` | `0` | 给站立与蹲姿 hull 的 `mins.x` 与 `maxs.x` 同时加上的偏移，范围 -64–64 |
+| `fpb_hull_offset_y` | `0` | 给站立与蹲姿 hull 的 `mins.y` 与 `maxs.y` 同时加上的偏移，范围 -64–64 |
+| `fpb_hull_offset_z` | `0` | 给站立与蹲姿 hull 的 `mins.z` 与 `maxs.z` 同时加上的偏移，范围 -64–64 |
+
+- 偏移方向是 `Player:SetHull` 的玩家原点 mins/maxs 轴；Source 的玩家移动 hull 是世界轴向 AABB，
+  不会随 view/yaw 旋转。因此 X/Y 不是“面前/右手边”的相机相对方向（+Z 仍是向上）。
+- 第一次出现非零偏移时，每个玩家（服务器/客户端各自实体）把当前站立与蹲姿 hull 存为基线；
+  之后每次计算 `基线 + 偏移`，三个值都回到 0 时恢复基线并清除记录。
+- 这是手动实验开关，不做墙壁 trace 或自动包围盒调整。
+- `fpb_disabled = 1` 时，客户端和服务器都会把该玩家的 hull 恢复为基线，不再应用偏移；
+  hull 偏移的共享 autorun 仍会加载一个轻量的 `Think`，但禁用时不会创建 hull ConVar。
 
 ## 事件
 
