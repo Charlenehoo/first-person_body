@@ -15,6 +15,8 @@
 ---@field private _syncBoneIndices integer[]|nil
 ---@field private _hideHandBones boolean
 ---@field private _manipulatedHandBones table<integer, boolean>|nil
+---@field private _hiddenHeadBone integer|nil
+---@field private _manipulatedHeadBones table<integer, boolean>|nil
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
@@ -22,6 +24,43 @@ local log = include("first_person_body/client/charlene_log.lua")
 
 local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local debugAngularVelocityConVar = FpbConfig.GetConVar("fpb_debug_body_angular_velocity")
+
+---@param ent Entity
+---@param root integer
+---@return table<integer, boolean>|nil
+local function CollectBoneSubtree(ent, root)
+    local boneCount = ent:GetBoneCount()
+    if root < 0 or root >= boneCount then return nil end
+
+    local children = {}
+    for i = 0, boneCount - 1 do
+        local parent = ent:GetBoneParent(i)
+        if type(parent) == "number" and parent >= 0 then
+            local siblings = children[parent]
+            if not siblings then
+                siblings = {}
+                children[parent] = siblings
+            end
+            siblings[#siblings + 1] = i
+        end
+    end
+
+    local nodes = {}
+    local stack = { root }
+    while #stack > 0 do
+        local node = table.remove(stack)
+        if not nodes[node] then
+            nodes[node] = true
+            local siblings = children[node]
+            if siblings then
+                for _, child in ipairs(siblings) do
+                    stack[#stack + 1] = child
+                end
+            end
+        end
+    end
+    return nodes
+end
 
 ---@param config FpbBodyConfig
 ---@param handBoneSet FpbHandBoneSet
@@ -44,6 +83,8 @@ function FpbBody.new(config, handBoneSet)
         _syncBoneIndices = nil,
         _hideHandBones = true,
         _manipulatedHandBones = nil,
+        _hiddenHeadBone = nil,
+        _manipulatedHeadBones = nil,
     }, FpbBody)
 end
 
@@ -101,6 +142,106 @@ function FpbBody:_ApplyHandBoneVisibility(body)
     ))
 end
 
+--- Hides the subtree rooted at the eyes-attachment bone on the current Body.
+--- The attachment is attached to the same model as the Body, so its bone index
+--- addresses the corresponding Body bone directly.
+---@param bone integer|nil
+function FpbBody:SetHiddenHeadBone(bone)
+    local body = self:Get()
+    if not body then
+        self._hiddenHeadBone = bone
+        return
+    end
+
+    if self._hiddenHeadBone == bone and (bone == nil or self._manipulatedHeadBones ~= nil) then
+        return
+    end
+
+    if self._manipulatedHeadBones then
+        local normal = Vector(1, 1, 1)
+        for boneIndex in pairs(self._manipulatedHeadBones) do
+            body:ManipulateBoneScale(boneIndex, normal)
+        end
+        self._manipulatedHeadBones = nil
+    end
+
+    self._hiddenHeadBone = bone
+    self._syncBoneIndices = nil
+
+    if not bone then return end
+
+    local headBones = CollectBoneSubtree(body, bone)
+    if not headBones then return end
+
+    local nan = 0 / 0
+    local nanScale = Vector(nan, nan, nan)
+    for boneIndex in pairs(headBones) do
+        body:ManipulateBoneScale(boneIndex, nanScale)
+    end
+    self._manipulatedHeadBones = headBones
+    log.Info(string.format(
+        "[FPB][HeadDebug] shrink head subtree: bodyModel=%s eyeBone=%d hidden=%d",
+        tostring(body:GetModel()),
+        bone,
+        table.Count(headBones)
+    ))
+end
+
+--- Returns true when `bone` is part of the currently applied Body hide set
+--- (the union of all shrink rules). Both `ent` and `bone` are resolved by name,
+--- so callers can pass either the Player or the FpbBody.
+---@param ent Entity
+---@param bone integer|string
+---@return boolean
+function FpbBody:IsBoneHidden(ent, bone)
+    local body = self:Get()
+    if not body then return false end
+
+    local name = self._handBoneSet:ResolveBoneName(ent, bone)
+    if not name then return false end
+
+    for hiddenIndex in pairs(self._manipulatedHandBones or {}) do
+        if body:GetBoneName(hiddenIndex) == name then return true end
+    end
+    for hiddenIndex in pairs(self._manipulatedHeadBones or {}) do
+        if body:GetBoneName(hiddenIndex) == name then return true end
+    end
+    return false
+end
+
+--- Returns true when `bone` belongs to the model-static Body hide set for the
+--- current Player/Body model, independent of active state, vehicles or whether
+--- the Body entity currently exists.
+---@param ent Entity
+---@param bone integer|string
+---@param eyeBone integer|nil
+---@return boolean
+function FpbBody:IsBoneHiddenStatic(ent, bone, eyeBone)
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return false end
+
+    local name = self._handBoneSet:ResolveBoneName(ent, bone)
+    if not name then return false end
+
+    local handBones = self._handBoneSet:GetHiddenBoneSet(ply)
+    if handBones then
+        for hiddenIndex in pairs(handBones) do
+            if ply:GetBoneName(hiddenIndex) == name then return true end
+        end
+    end
+
+    if eyeBone then
+        local headBones = CollectBoneSubtree(ply, eyeBone)
+        if headBones then
+            for hiddenIndex in pairs(headBones) do
+                if ply:GetBoneName(hiddenIndex) == name then return true end
+            end
+        end
+    end
+
+    return false
+end
+
 ---@param body Entity
 ---@param boneCount integer
 function FpbBody:_BuildBonePositions(body, boneCount)
@@ -120,8 +261,9 @@ function FpbBody:_BuildBonePositions(body, boneCount)
         -- the derived Body arm subtree; visible mode includes every bone.
         updateIndices = {}
         local handBones = self._hideHandBones and self._handBoneSet:GetHiddenBoneSet(body) or nil
+        local headBones = self._manipulatedHeadBones
         for i = 0, count - 1 do
-            if not (handBones and handBones[i]) then
+            if not (handBones and handBones[i]) and not (headBones and headBones[i]) then
                 updateIndices[#updateIndices + 1] = i
             end
         end
@@ -151,6 +293,8 @@ function FpbBody:_Destroy()
     self._callbackId = nil
     self._syncBoneIndices = nil
     self._manipulatedHandBones = nil
+    self._hiddenHeadBone = nil
+    self._manipulatedHeadBones = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
     self._lastTransformTime = nil

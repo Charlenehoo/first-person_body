@@ -70,6 +70,7 @@ end
 ---@field private _hands FpbHands
 ---@field private _calcView FpbCalcView
 ---@field private _viewModelView FpbViewModelView
+---@field private _eyeOrigin FpbCameraOrigin
 ---@field private _fovSync FpbFovSync
 ---@field private _aimCompensation FpbAimCompensation
 ---@field private _rawViewPreprocessor FpbRawViewPreprocessor
@@ -98,6 +99,7 @@ function App.new()
         _hands = FpbHandsClass.new(),
         _calcView = FpbCalcViewClass.new(eyeOrigin, aimCompensation, viewState),
         _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
+        _eyeOrigin = eyeOrigin,
         _fovSync = FpbFovSyncClass.new(viewState),
         _aimCompensation = aimCompensation,
         _rawViewPreprocessor = rawViewPreprocessor,
@@ -296,6 +298,7 @@ function App:UpdateRepresentation(ply)
         self._body:SetHideHandBones(hidden)
 
         local body = self._body:Ensure(ply)
+        self._body:SetHiddenHeadBone(self._eyeOrigin:GetEyeBone(ply))
 
         log.Info(string.format(
             "[FPB][HandsDebug] UpdateRepresentation: activate handsValid=%s hidden=%s inVehicle=%s handsModel=%s bodyModel=%s",
@@ -467,6 +470,26 @@ function App:IsHandBone(ent, bone)
     return self:IsHandBoneMappable(ent, bone)
 end
 
+--- True iff this bone is currently hidden/shrunk on the FpbBody. Includes all
+--- hide reasons: hands, head, and any future Body hide rules.
+---@param ent Entity Player or FpbBody
+---@param bone integer|string
+---@return boolean
+function App:IsBodyBoneHidden(ent, bone)
+    return self._body:IsBoneHidden(ent, bone)
+end
+
+--- Model-static "would be hidden on Body when FPB applies its hide rules" for
+--- the current Player/Body model, independent of active/vehicle/Body existence.
+---@param ent Entity Player or FpbBody
+---@param bone integer|string
+---@return boolean
+function App:IsBodyBoneHiddenStatic(ent, bone)
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return false end
+    return self._body:IsBoneHiddenStatic(ent, bone, self._eyeOrigin:GetEyeBone(ply))
+end
+
 function App:ClearBody()
     self._body:Clear()
 end
@@ -492,6 +515,7 @@ function App:EnsureBody()
     end
 
     self._body:Ensure(ply)
+    self._body:SetHiddenHeadBone(self._eyeOrigin:GetEyeBone(ply))
 end
 
 function App:EnsureHands()

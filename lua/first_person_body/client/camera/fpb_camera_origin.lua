@@ -34,6 +34,38 @@ function FpbCameraOrigin:Get(ply, cameraAngles)
         return ply:EyePos()
     end
 
+    local attachment = self:_GetAttachment(ply)
+    if not attachment or not attachment.Pos then return nil end
+
+    local origin = Vector(attachment.Pos)
+    local forwardOffset = self:GetForwardOffset()
+    if forwardOffset ~= 0 and cameraAngles then
+        origin:Add(cameraAngles:Forward() * forwardOffset)
+    end
+
+    return origin
+end
+
+--- Returns the bone index that the configured eyes attachment follows on the
+--- current player model. This is the root of the Body head subtree hidden from
+--- the first-person view.
+---@param ply Player
+---@return integer|nil
+function FpbCameraOrigin:GetEyeBone(ply)
+    local attachment = self:_GetAttachment(ply)
+    if not attachment then return nil end
+
+    local bone = attachment.Bone
+    if type(bone) ~= "number" or bone < 0 then return nil end
+
+    return bone
+end
+
+--- Caches the attachment id per player model while letting a temporarily
+--- missing attachment be retried on later frames.
+---@param ply Player
+---@return AngPos|nil
+function FpbCameraOrigin:_GetAttachment(ply)
     local model = ply:GetModel()
     if model ~= self._model then
         self._model = model
@@ -49,16 +81,7 @@ function FpbCameraOrigin:Get(ply, cameraAngles)
     end
     if not attachmentId or attachmentId == 0 then return nil end
 
-    local attachment = ply:GetAttachment(attachmentId)
-    if not attachment or not attachment.Pos then return nil end
-
-    local origin = Vector(attachment.Pos)
-    local forwardOffset = self:GetForwardOffset()
-    if forwardOffset ~= 0 and cameraAngles then
-        origin:Add(cameraAngles:Forward() * forwardOffset)
-    end
-
-    return origin
+    return ply:GetAttachment(attachmentId)
 end
 
 return FpbCameraOrigin
