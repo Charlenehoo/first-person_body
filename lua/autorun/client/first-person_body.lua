@@ -4,6 +4,17 @@ local HOOK_PREFIX = "FirstPersonBody."
 local HAND_BONE_VISIBILITY_EVENT = "FirstPersonBody.HandBoneVisibilityChanged"
 local FIRST_PERSON_ACTIVE_EVENT = "FirstPersonBody.FirstPersonActiveChanged"
 
+local bodyShadowConVar = GetConVar("fpb_body_shadow") or CreateClientConVar(
+    "fpb_body_shadow",
+    "1",
+    true,
+    false,
+    "Let the local player cast its own first-person shadow via cl_drawownshadow",
+    0,
+    1
+)
+local ownShadowConVar = GetConVar("cl_drawownshadow")
+
 -- Composition root: the only place that knows both the Body and Camera submodules.
 -- Lua refresh leaves the previous application instance and its clientside body alive.
 local previous = _G.FirstPersonBody
@@ -34,6 +45,9 @@ local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_stat
 ---@field private _viewState FpbViewState
 ---@field private _handBonesHidden boolean|nil
 ---@field private _firstPersonActive boolean|nil
+---@field private _ownShadowConVar ConVar|nil
+---@field private _ownShadowOriginal integer|nil
+---@field private _ownShadowApplied boolean
 local App = {}
 App.__index = App
 
@@ -57,6 +71,9 @@ function App.new()
         _viewState = viewState,
         _handBonesHidden = nil,
         _firstPersonActive = nil,
+        _ownShadowConVar = ownShadowConVar,
+        _ownShadowOriginal = nil,
+        _ownShadowApplied = false,
     }, App)
 end
 
@@ -137,6 +154,32 @@ function App:IsFirstPersonActive(ply)
     return true
 end
 
+--- To make the Body cast a shadow, the local player itself is enough: Body and
+--- Player share the same model, position and pose. GMod exposes that as
+--- cl_drawownshadow. FPB enables it while first-person is active and restores
+--- the value it observed when first-person becomes inactive or FPB shuts down.
+---@param active boolean
+function App:SetOwnShadowActive(active)
+    local convar = self._ownShadowConVar
+    if not convar then return end
+
+    local wantEnabled = active == true and bodyShadowConVar:GetBool()
+    if wantEnabled then
+        if not self._ownShadowApplied then
+            self._ownShadowOriginal = convar:GetInt()
+            RunConsoleCommand("cl_drawownshadow", "1")
+            self._ownShadowApplied = true
+        end
+        return
+    end
+
+    if self._ownShadowApplied then
+        RunConsoleCommand("cl_drawownshadow", tostring(self._ownShadowOriginal or 0))
+        self._ownShadowApplied = false
+        self._ownShadowOriginal = nil
+    end
+end
+
 --- Handles first-person activity transitions and Hands-provider visibility
 --- changes (vehicle state, Hands availability, or mapping validity).
 --- Deactivation emits FirstPersonBody.FirstPersonActiveChanged before old
@@ -148,12 +191,14 @@ function App:UpdateRepresentation(ply)
     if not IsValid(ply) then
         self._firstPersonActive = nil
         self._handBonesHidden = nil
+        self:SetOwnShadowActive(false)
         return
     end
 
     local active = self:IsFirstPersonActive(ply)
     local previousActive = self._firstPersonActive
     self._firstPersonActive = active
+    self:SetOwnShadowActive(active)
 
     if not active then
         self._handBonesHidden = nil
@@ -473,6 +518,7 @@ function App:Shutdown()
     hook.Remove("CreateMove", HOOK_PREFIX .. "CreateMove")
     self._body:Clear()
     self._hands:Clear()
+    self:SetOwnShadowActive(false)
     self._fovSync:Stop()
     self._aimCompensation:Reset()
 
