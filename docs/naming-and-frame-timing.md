@@ -192,6 +192,13 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - `fpb_debug_native_camera_origin`：让 `FpbCameraOrigin` 返回原生 `ply:EyePos()`，用于隔离相机原点偏移
 - `fpb_debug_viewmodel_state`：每秒输出主视图/viewmodel FOV 以及 `FpbViewState` 与引擎 eye 参数的差值
 
+调试命令（只读，不改变行为）：
+
+- `fpb_debug_bounds`：下一次 `RenderScene` 打印相机 origin/angles、Player 的 `GetHull()`（含
+  世界空间位置与蹲姿 hull）、碰撞/模型/渲染包围盒、`WorldSpaceAABB`，以及 `FpbBody` 的实体
+  变换和对应包围盒；字段说明见
+  [相机贴墙包围盒探针](experiments/2026-12-24-camera-wall-bounds-probe.md)。
+
 ### 4.4 Body 视角角速度监控
 
 `FpbBody:SetTransform(origin, angles)` 每个主渲染帧从传入的最终 `angles` 采样一次，计算
