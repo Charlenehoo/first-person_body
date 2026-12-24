@@ -31,6 +31,7 @@ local FpbCalcViewClass = include("first_person_body/client/camera/fpb_calc_view.
 local FpbViewModelViewClass = include("first_person_body/client/camera/fpb_view_model_view.lua")
 local FpbFovSyncClass = include("first_person_body/client/camera/fpb_fov_sync.lua")
 local FpbAimCompensationClass = include("first_person_body/client/camera/fpb_aim_compensation.lua")
+local FpbRawViewPreprocessorClass = include("first_person_body/client/camera/fpb_raw_view_preprocessor.lua")
 local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_state.lua")
 
 ---@class FirstPersonBody
@@ -42,6 +43,7 @@ local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_stat
 ---@field private _viewModelView FpbViewModelView
 ---@field private _fovSync FpbFovSync
 ---@field private _aimCompensation FpbAimCompensation
+---@field private _rawViewPreprocessor FpbRawViewPreprocessor
 ---@field private _viewState FpbViewState
 ---@field private _handBonesHidden boolean|nil
 ---@field private _firstPersonActive boolean|nil
@@ -58,6 +60,7 @@ function App.new()
     local handBoneSet = FpbHandBoneSetClass.new(FpbHandsClass.MODEL)
     local eyeOrigin = FpbCameraOriginClass.new(config.Camera)
     local aimCompensation = FpbAimCompensationClass.new(viewState)
+    local rawViewPreprocessor = FpbRawViewPreprocessorClass.new()
 
     return setmetatable({
         Config = config,
@@ -68,6 +71,7 @@ function App.new()
         _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
         _fovSync = FpbFovSyncClass.new(viewState),
         _aimCompensation = aimCompensation,
+        _rawViewPreprocessor = rawViewPreprocessor,
         _viewState = viewState,
         _handBonesHidden = nil,
         _firstPersonActive = nil,
@@ -505,6 +509,7 @@ function App:CreateMove(cmd)
         return
     end
 
+    self._rawViewPreprocessor:Process(cmd, ply)
     self._aimCompensation:OnCreateMove(cmd)
 end
 
