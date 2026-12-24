@@ -5,16 +5,17 @@
 local FpbCameraOrigin = {}
 FpbCameraOrigin.__index = FpbCameraOrigin
 
-local DEFAULT_FORWARD_OFFSET = 3
+local DEFAULT_FORWARD_OFFSET = 0
 local MAX_FORWARD_OFFSET = 16
+local MIN_FORWARD_OFFSET = -MAX_FORWARD_OFFSET
 
 local forwardOffsetConVar = GetConVar("fpb_eye_origin_forward_offset") or CreateClientConVar(
     "fpb_eye_origin_forward_offset",
     tostring(DEFAULT_FORWARD_OFFSET),
     true,
     false,
-    "Forward offset in units from the eyes attachment along the camera angle",
-    0,
+    "Offset in units from the eyes attachment along the camera angle (negative moves backward)",
+    MIN_FORWARD_OFFSET,
     MAX_FORWARD_OFFSET
 )
 
@@ -40,7 +41,7 @@ end
 
 ---@return number
 function FpbCameraOrigin:GetForwardOffset()
-    return math.Clamp(forwardOffsetConVar:GetFloat(), 0, MAX_FORWARD_OFFSET)
+    return math.Clamp(forwardOffsetConVar:GetFloat(), MIN_FORWARD_OFFSET, MAX_FORWARD_OFFSET)
 end
 
 --- Returns the current `eyes` attachment position. The attachment lookup is

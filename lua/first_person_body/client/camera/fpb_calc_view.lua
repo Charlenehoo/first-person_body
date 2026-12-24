@@ -6,6 +6,26 @@
 local FpbCalcView = {}
 FpbCalcView.__index = FpbCalcView
 
+local cameraZnearConVar = GetConVar("fpb_camera_znear") or CreateClientConVar(
+    "fpb_camera_znear",
+    "0",
+    true,
+    false,
+    "Override CalcView znear (0 keeps the incoming znear)",
+    0,
+    64
+)
+
+local cameraZfarConVar = GetConVar("fpb_camera_zfar") or CreateClientConVar(
+    "fpb_camera_zfar",
+    "0",
+    true,
+    false,
+    "Override CalcView zfar (0 keeps the incoming zfar)",
+    0,
+    65536
+)
+
 ---@param eyeOrigin FpbCameraOrigin
 ---@param aimCompensation FpbAimCompensation
 ---@param viewState FpbViewState
@@ -44,7 +64,19 @@ function FpbCalcView:Calculate(ply, origin, angles, fov, znear, zfar)
     local eyeOrigin = self._eyeOrigin:Get(ply, cameraAngles)
     local viewOrigin = eyeOrigin or origin
 
-    local view = gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, znear, zfar)
+    local cameraZnear = znear
+    local znearOverride = cameraZnearConVar:GetFloat()
+    if znearOverride > 0 then
+        cameraZnear = znearOverride
+    end
+
+    local cameraZfar = zfar
+    local zfarOverride = cameraZfarConVar:GetFloat()
+    if zfarOverride > 0 then
+        cameraZfar = zfarOverride
+    end
+
+    local view = gamemode:CalcView(ply, viewOrigin, cameraAngles, fov, cameraZnear, cameraZfar)
     if view and view.origin and view.angles then
         self._viewState:Set(view.origin, view.angles, view.fov)
     end
