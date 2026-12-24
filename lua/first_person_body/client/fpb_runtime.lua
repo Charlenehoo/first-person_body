@@ -12,6 +12,8 @@ local function RemoveHooks()
     hook.Remove("Think", HOOK_PREFIX .. "EnsureHands")
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncBody")
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncHands")
+    hook.Remove("PostDrawPlayerHands", HOOK_PREFIX .. "DrawHands")
+    hook.Remove("PreDrawEffects", HOOK_PREFIX .. "DrawHandsFallback")
     hook.Remove("CalcView", HOOK_PREFIX .. "CalcView")
     hook.Remove("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView")
     hook.Remove("CreateMove", HOOK_PREFIX .. "CreateMove")
@@ -74,6 +76,15 @@ local function StartFirstPersonBody()
 
     hook.Add("RenderScene", HOOK_PREFIX .. "SyncHands", function()
         instance:_SyncHands()
+    end)
+
+    hook.Add("PostDrawPlayerHands", HOOK_PREFIX .. "DrawHands",
+        function(hands, vm, ply, weapon, flags)
+            instance:_DrawHandsAfterPlayerHands(hands, vm, ply, weapon, flags)
+        end)
+
+    hook.Add("PreDrawEffects", HOOK_PREFIX .. "DrawHandsFallback", function()
+        instance:_DrawHandsFallback()
     end)
 
     hook.Add("CalcView", HOOK_PREFIX .. "CalcView", function(ply, origin, angles, fov, znear, zfar)

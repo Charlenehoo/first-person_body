@@ -168,11 +168,15 @@ Render Hook Order（主渲染）
 
    但 `FpbRepresentation:SyncBody` / `SyncHands`（由 `App:_SyncBody` / `App:_SyncHands` 委托）仍在 `RenderScene` 中执行。若其他渲染流程在主场景绘制前调用 `render.RenderView`，Body/Hands 的 transform 可能被额外视图的 origin/angles 覆盖。这是现有代码仍存在的时序风险，后续如果要支持 render target / 镜子 / 监视器应增加“主视图判定”或把 `SyncBody` 从 `RenderScene` 移到只针对主视图的阶段。
 
-2. **Hands 的取姿势早于原生 hands 绘制**
+2. **Hands 的绘制与取姿势时机**
 
-   `FpbHands` 是 DrawWorld 阶段的 ClientProp，`BuildBonePositions` 会在世界绘制期间执行；原生 viewmodel hands 则在后面的 `PreDrawViewModel` / `PreDrawPlayerHands` 阶段绘制。
+   `FpbHands` 的 ClientProp 保持 `NoDraw`，不参与 DrawWorld 自动绘制。运行时在
+   `PostDrawPlayerHands` 中、原生 Hands 绘制完成后手动绘制 FpbHands；未走玩家手部绘制链的武器
+   在 `PreDrawEffects` 兜底。
 
-   当前 `FpbHands:_BuildBonePositions` 会显式调用源 `Player:GetHands():SetupBones()`，因此在世界绘制阶段强制读取源 hands 的骨骼，而不是等待原生 viewmodel draw。这个时序已通过运行时测试，但它不是“读取同一帧最终 viewmodel draw 后的骨骼”，快速动画下仍可能出现一帧差异。
+   `BuildBonePositions` 直接复制源 `Player:GetHands()` 当前的完整骨骼矩阵，不再调用
+   `source:SetupBones()`。因此 `PreDrawPlayerHands` 阶段应用的骨矩阵（例如 GCAL 的左手动画）
+   会原样进入同一帧的 FpbHands。兜底路径只在 GCAL 没有活动动画轨道时显式刷新源 Hands 骨骼。
 
 3. **`render.RenderView` 可能触发额外渲染 hooks**
 

@@ -376,22 +376,21 @@ end
 
 function FpbRepresentation:SyncHands()
     local ply = LocalPlayer()
-    if not self:IsFirstPersonActive(ply) or ply:InVehicle() then
-        local hands = self._hands:Get()
-        if hands and hands:IsValid() then
-            hands:SetNoDraw(true)
-        end
+    local hands = self._hands:Get()
+    local active = self:IsFirstPersonActive(ply) and not ply:InVehicle()
+    self._hands:SetDrawEnabled(active and hands ~= nil)
+
+    if not active then
+        if hands and hands:IsValid() then hands:SetNoDraw(true) end
         return
     end
 
-    local hands = self._hands:Get()
-    if hands and hands:IsValid() then
-        hands:SetNoDraw(false)
-    end
+    -- FpbHands is drawn manually after the native hands pass; NoDraw stays on
+    -- so the DrawWorld pass cannot cache a pose that predates GCAL overrides.
+    if hands and hands:IsValid() then hands:SetNoDraw(true) end
 
     self._hands:SetTransformFromSource(ply)
 end
 
 
 return FpbRepresentation
-

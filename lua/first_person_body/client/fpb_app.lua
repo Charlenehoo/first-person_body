@@ -148,6 +148,19 @@ function App:_SyncHands()
     self._representation:SyncHands()
 end
 
+---@param hands Entity|nil
+---@param vm Entity|nil
+---@param ply Player|nil
+---@param weapon Weapon|nil
+---@param flags integer|nil
+function App:_DrawHandsAfterPlayerHands(hands, vm, ply, weapon, flags)
+    self._hands:DrawAfterPlayerHands(hands, vm, ply, weapon, flags)
+end
+
+function App:_DrawHandsFallback()
+    self._hands:DrawFallback(LocalPlayer())
+end
+
 ---@param ply Player
 ---@param origin Vector
 ---@param angles Angle

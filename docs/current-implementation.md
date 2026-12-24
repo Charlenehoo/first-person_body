@@ -44,6 +44,12 @@
   模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
   `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
   对称性校验只比较 ValveBiped 标准动画骨。
+- **FpbHands 绘制时机**：FpbHands 的 clientside prop 始终保持 `NoDraw`，不再在 DrawWorld 阶段自动
+  绘制。运行时在 `PostDrawPlayerHands` 中于原生 Hands 绘制完成后手动 `DrawModel`；
+  未走玩家手部绘制链的武器在 `PreDrawEffects` 阶段兜底。`BuildBonePositions` 直接复制源 Hands
+  的完整骨骼矩阵，不再调用 `source:SetupBones()`，因此不会覆盖 GCAL 等
+  `PreDrawPlayerHands` 钩子在源 Hands 上应用的骨矩阵。兜底路径只在 GCAL 当前没有动画轨道时
+  才刷新源 Hands 骨骼。详见 [GCAL 左手动画兼容](gcal-hands-compat.md)。
 - **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
   `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
   [known-issues.md](known-issues.md)。当前暂不修复。

@@ -1,6 +1,8 @@
 ---@class FpbHands
 ---@field private _entity Entity|nil
 ---@field private _callbackId integer|nil
+---@field private _drawEnabled boolean
+---@field private _lastDrawFrame integer|nil
 local FpbHands = {}
 FpbHands.__index = FpbHands
 
@@ -14,6 +16,8 @@ function FpbHands.new()
     return setmetatable({
         _entity = nil,
         _callbackId = nil,
+        _drawEnabled = false,
+        _lastDrawFrame = nil,
     }, FpbHands)
 end
 
@@ -32,6 +36,23 @@ local function GetSourceHands(ply)
     return source, model
 end
 
+--- GCAL applies its left-hand gesture directly to the source Hands bones while
+--- the viewmodel is being drawn. Its RenderTracks path calls source
+--- SetupBones() before applying those overrides, so the source pose is already
+--- settled and must not be rebuilt again before this frame's FpbHands draw.
+---@param ply Player
+---@return boolean
+local function IsGCALDrivingHands(ply)
+    local gcal = rawget(_G, "GCAL")
+    if type(gcal) ~= "table" then return false end
+
+    local tracks = gcal.ActiveTracks
+    if type(tracks) ~= "table" or next(tracks) == nil then return false end
+
+    local vm = ply:GetViewModel()
+    return vm and vm:IsValid() or false
+end
+
 ---@param prop Entity
 ---@param boneCount integer
 function FpbHands:_BuildBonePositions(prop, boneCount)
@@ -39,22 +60,12 @@ function FpbHands:_BuildBonePositions(prop, boneCount)
     local source, model = GetSourceHands(ply)
     if not source or not model or model ~= prop:GetModel() then return end
 
-    -- Timing note: this callback is not synchronized with
-    -- PostDrawPlayerHands; source hands may still expose an earlier pose here.
-    source:SetupBones()
-
     local sourceBoneCount = source:GetBoneCount()
     local count = math.min(boneCount, sourceBoneCount)
 
     for i = 0, count - 1 do
-        local propMatrix = prop:GetBoneMatrix(i)
         local sourceMatrix = source:GetBoneMatrix(i)
-
-        if propMatrix and sourceMatrix then
-            propMatrix:SetTranslation(sourceMatrix:GetTranslation())
-            propMatrix:SetAngles(sourceMatrix:GetAngles())
-            prop:SetBoneMatrix(i, propMatrix)
-        end
+        if sourceMatrix then prop:SetBoneMatrix(i, sourceMatrix) end
     end
 end
 
@@ -63,6 +74,74 @@ end
 function FpbHands:GetSource(ply)
     local source = GetSourceHands(ply)
     return source
+end
+
+--- FpbHands is always drawn manually. Keeping the client prop NoDraw prevents
+--- DrawWorld from caching a pose before PreDrawPlayerHands hooks (such as
+--- GCAL's) have applied their final bone overrides to the source Hands.
+---@param enabled boolean
+function FpbHands:SetDrawEnabled(enabled)
+    self._drawEnabled = enabled == true
+end
+
+---@param ply Player
+---@param flags integer|nil
+---@return boolean
+function FpbHands:_Draw(ply, flags)
+    local entity = self:Get()
+    local source, model = GetSourceHands(ply)
+    if not entity or not source or not model or entity:GetModel() ~= model then return false end
+
+    entity:SetupBones()
+    if flags then
+        entity:DrawModel(flags)
+    else
+        entity:DrawModel()
+    end
+    self._lastDrawFrame = FrameNumber()
+    return true
+end
+
+--- Draws after the engine has drawn the source Hands and after every
+--- PreDrawPlayerHands hook has run. This is the normal path for weapons that
+--- use GMod's player-hands pipeline, including GCAL hand animations.
+---@param hands Entity|nil
+---@param vm Entity|nil
+---@param ply Player|nil
+---@param weapon Weapon|nil
+---@param flags integer|nil
+function FpbHands:DrawAfterPlayerHands(hands, vm, ply, weapon, flags)
+    if not self._drawEnabled then return end
+    if not ply or ply ~= LocalPlayer() then return end
+    if not vm or not vm:IsValid() then return end
+    if not weapon or not weapon:IsValid() then return end
+
+    local source = GetSourceHands(ply)
+    if not source or hands ~= source then return end
+
+    local flip = rawget(weapon, "ViewModelFlip") == true
+    if flip then render.CullMode(MATERIAL_CULLMODE_CW) end
+    self:_Draw(ply, flags)
+    if flip then render.CullMode(MATERIAL_CULLMODE_CCW) end
+end
+
+--- Fallback for weapons that do not run the player-hands draw path. At this
+--- point GCAL's PostDrawViewModel pass has already updated the source bones;
+--- otherwise source:SetupBones() provides the current pose as before.
+---@param ply Player|nil
+function FpbHands:DrawFallback(ply)
+    if not self._drawEnabled then return end
+    if not ply or ply ~= LocalPlayer() then return end
+    if self._lastDrawFrame == FrameNumber() then return end
+
+    local entity = self:Get()
+    local source, model = GetSourceHands(ply)
+    if not entity or not source or not model or entity:GetModel() ~= model then return end
+
+    if not IsGCALDrivingHands(ply) then
+        source:SetupBones()
+    end
+    self:_Draw(ply)
 end
 
 ---@param ply Player
@@ -82,6 +161,7 @@ function FpbHands:Ensure(ply)
     end
 
     if IsValid(self._entity) and self._entity:GetModel() == model then
+        self._entity:SetNoDraw(true)
         return self._entity
     end
 
@@ -107,6 +187,7 @@ function FpbHands:Ensure(ply)
     prop:DestroyShadow()
     prop:SetIK(false)
     prop:PhysicsDestroy()
+    prop:SetNoDraw(true)
     prop:SetRenderBounds(RENDER_BOUNDS_MIN, RENDER_BOUNDS_MAX)
     prop:SetPos(source:GetPos())
     prop:SetAngles(source:GetAngles())
@@ -133,6 +214,8 @@ function FpbHands:Clear()
 
     self._entity = nil
     self._callbackId = nil
+    self._drawEnabled = false
+    self._lastDrawFrame = nil
 end
 
 ---@param ply Player
