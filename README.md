@@ -56,6 +56,7 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 
 - Body 使用 LocalPlayer 当前模型，骨骼矩阵直接复制 Player。
 - 在正常第一人称、载具中或 Hands provider 不可用时，Body 都可能存在；是否隐藏手臂取决于当前表示状态。
+- 当前第一人称 Body 会以 Player `eyes` 附件绑定骨为根，用 NaN bone scale 隐藏整个头部子树；该隐藏只作用于 Body，不修改 Player 骨骼、Attachment 或命中判定。
 - 不要调用 `GetBody():Remove()`。
 
 ### `FirstPersonBody:GetHands()`
@@ -86,6 +87,35 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 - 玩家有有效 ragdoll entity
 
 注意：载具中通常仍返回 `true`；载具只切换 Body/Hands 的手部表示，不取消 Body/相机。
+
+### 头部隐藏与 Body 隐藏骨查询
+
+FPB 在第一人称 Body 上，以 Player 的 `eyes` 附件绑定骨（`GetAttachment(eyes).Bone`）为根，
+对该骨及其整个子树应用 NaN bone scale。它只影响 Body 的视觉几何，不修改 Player 骨骼、Attachment
+或服务端命中判定，也不依赖硬编码的 `ValveBiped.Bip01_Head1`。
+
+当前 Body 的隐藏规则包括手骨（由 Hands/Body mapping 推导）和头部子树（由 `eyes` 附件骨推导）。
+所有隐藏规则通过下面的只读查询暴露，不暴露 FPB 的内部骨骼表；`ent`/`bone` 的约定与手骨查询相同。
+
+| 方法 | 语义 | 受 active/载具影响 |
+|---|---|---|
+| `IsBodyBoneHidden(ent, bone)` | 当前 FpbBody 上实际被 Shrink 的骨集合（手骨、头骨及未来所有 Body 隐藏规则的并集） | 是 |
+| `IsBodyBoneHiddenStatic(ent, bone)` | 对当前 Player/Body 模型，FPB 应用隐藏规则时“会被隐藏”的集合，不要求 Body 存在 | 否 |
+
+- `IsBodyBoneHidden` 用于命中当时决定目标实体；它不检查 mappable，调用方应先判断 Hands 路由。
+- `IsBodyBoneHiddenStatic` 依赖当前 Player/Body 模型与已注册的 Hands 模型拓扑；Hands 拓扑首次建立前，
+  手骨来源的隐藏骨返回 `false`，头部子树仍按 `eyes` 附件骨计算。
+- 无效实体、空模型、越界/非整数索引或不存在的骨名都返回 `false`，不会抛出错误。
+- 激活时 FPB 会在触发 `FirstPersonActiveChanged` 前先应用手骨与头部 Shrink，因此在 activation
+  callback 里对新 Body 调用 `IsBodyBoneHidden` 也能得到正确的隐藏集合。
+
+推荐的路由规则：
+
+```text
+bone 当前可 mappable 到 FpbHands -> FpbHands
+否则 IsBodyBoneHidden(player/body, bone) -> Player（不可见，不挂到 Body）
+否则 -> FpbBody
+```
 
 ### 手骨查询
 
@@ -298,6 +328,7 @@ end)
 3. 对 `FpbHands`/`FpbBody` 的伤害数据按骨骼名管理；不要缓存索引跨实体转换。
 4. 在 `HandBoneVisibilityChanged` 与 `FirstPersonActiveChanged` 的 callback 内完成旧实体数据迁移，callback 返回后旧实体可能被清理。
 5. 对 `BoneToLocal` / `BoneToWorld` 得到的坐标做 NaN 检查；FPB 的拓扑/映射 API 不保证任意模型在运行时的骨骼矩阵一定有效。
+6. 用 `IsBodyBoneHidden` 检查 Body 骨当前是否被 Shrink：不可映射但被隐藏的骨路由回 Player，不要挂到不可见的 Body 骨；这比按头骨/颈骨名称判断更通用。
 
 ## 兼容性说明
 

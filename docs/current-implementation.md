@@ -7,9 +7,11 @@
 
 ## MVP 结论
 
-- **用移动相机代替移动头**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale 隐藏；
-  驾车时恢复并显示 Body 手臂（见下）。头、颈、hair 保持可见，不做 `Body_NoDraw` 姿势混合。
-  `CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset，解决头遮挡相机和穿模问题。
+- **移动相机 + 隐藏 Body 头部子树**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale
+  隐藏；驾车时恢复并显示 Body 手臂（见下）。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并
+  叠加前向 offset；Body 则以 Player `eyes` 附件绑定骨（`GetAttachment(eyes).Bone`）为根，对其
+  整个子树应用 NaN bone scale，避免第一人称头部偶尔穿模。该收缩只作用于客户端 Body，不修改
+  Player 骨骼、Attachment 或命中判定，也不做 `Body_NoDraw` 姿势混合。
   前向 offset 默认已改为 `0`；需要时可通过 `fpb_eye_origin_forward_offset` 恢复，或使用
   `fpb_camera_znear` 调整 CalcView 的近裁剪距离来处理近距离穿模。
   手臂/手骨边界由 `body/fpb_hand_bones.lua` 从 Hands/Body 两棵真实骨架拓扑推导，不再使用
@@ -167,6 +169,8 @@ FirstPersonBody:IsHandBone(ent, bone) -- IsHandBoneMappable 的兼容别名
 FirstPersonBody:IsHandBoneMappable(ent, bone) -- 当前 active 且可同名映射到 Hands
 FirstPersonBody:IsHandBoneStatic(ent, bone) -- 静态手区域（含 BodyExclusive）
 FirstPersonBody:IsHandBoneMappableStatic(ent, bone) -- 静态同名可映射交集
+FirstPersonBody:IsBodyBoneHidden(ent, bone) -- 当前 FpbBody 上实际被 NaN shrink 的骨集合
+FirstPersonBody:IsBodyBoneHiddenStatic(ent, bone) -- 当前模型下默认会被 hide 规则的骨集合
 FirstPersonBody:ClearBody()
 FirstPersonBody:Shutdown()
 FirstPersonBody.Config
@@ -174,7 +178,7 @@ FirstPersonBody.Config
 
 ## 暂不实现
 
-- `Body_NoDraw` 混合、头/颈/hair park。
+- `Body_NoDraw` 混合、头/颈/hair 的 park 点方案（当前头部由 NaN bone scale 子树收缩隐藏）。
 - 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
 - VR、Prone、`ShouldDisableLegs`、完整载具相机/`GetAllowWeaponsInVehicle` 特判等进一步
   状态抑制（基础死亡/观察者/布娃娃/第三人称与载具手骨模式已实现）。
