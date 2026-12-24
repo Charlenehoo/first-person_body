@@ -8,6 +8,7 @@
 ---@class FpbConVarDefinition
 ---@field default string
 ---@field save boolean
+---@field userinfo boolean|nil
 ---@field help string
 ---@field min number
 ---@field max number
@@ -27,6 +28,7 @@ FpbConfig.ConVars = {
     fpb_disabled = {
         default = "0",
         save = true,
+        userinfo = true,
         help = "Set to 1 to completely disable First Person Body (no hooks, entities or overrides). Set to 0 to enable it.",
         min = 0,
         max = 1,
@@ -108,6 +110,38 @@ FpbConfig.ConVars = {
         min = 0,
         max = 1,
     },
+    fpb_hull_offset_x = {
+        default = "0",
+        save = true,
+        userinfo = true,
+        help = "Move the player movement hull by this many units on the SetHull X axis (added to mins.x and maxs.x)",
+        min = -64,
+        max = 64,
+    },
+    fpb_hull_offset_y = {
+        default = "0",
+        save = true,
+        userinfo = true,
+        help = "Move the player movement hull by this many units on the SetHull Y axis (added to mins.y and maxs.y)",
+        min = -64,
+        max = 64,
+    },
+    fpb_hull_offset_z = {
+        default = "0",
+        save = true,
+        userinfo = true,
+        help = "Move the player movement hull by this many units on the SetHull Z axis (added to mins.z and maxs.z)",
+        min = -64,
+        max = 64,
+    },
+}
+
+-- The hull axes are the player-origin mins/maxs axes consumed by Player:SetHull;
+-- they are shifted directly rather than rotated by view/yaw.
+FpbConfig.HullOffsetConVars = {
+    x = "fpb_hull_offset_x",
+    y = "fpb_hull_offset_y",
+    z = "fpb_hull_offset_z",
 }
 
 --- Returns an existing ConVar, or creates it from FpbConfig.ConVars.
@@ -126,7 +160,7 @@ function FpbConfig.GetConVar(name)
         name,
         definition.default,
         definition.save,
-        false,
+        definition.userinfo == true,
         definition.help,
         definition.min,
         definition.max
