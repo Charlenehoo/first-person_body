@@ -33,3 +33,7 @@ GCAL 源码依据：`gcal/gcal_core.lua` 的 `RenderTracks` 在 `PreDrawPlayerHa
 2. 动画开始、循环、结束以及中断（换枪、死亡）时不残留旧姿势。
 3. 非 GCAL 场景下普通持枪、换弹、切换武器仍显示 FpbHands，没有消失或一帧滞后。
 4. 使用不触发 `PostDrawPlayerHands` 的脚本武器时走兜底路径，手部仍可见。
+
+普通持枪时 FpbHands 与原生 Hands 重合，难以判断 FpbHands 是否实际绘制。可设置
+`fpb_debug_independent_viewmodel_fov 1`，让 `viewmodel_fov` 不再跟随 `fov_desired`，
+两者因投影不同而分离；测试结束后设回 0。
