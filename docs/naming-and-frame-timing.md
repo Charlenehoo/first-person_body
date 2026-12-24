@@ -88,6 +88,7 @@ gamemode 的对应近/远裁剪距离）。
 | Body 手骨隐藏 | 正常模式：`ManipulateBoneScale(bone, Vector(nan,nan,nan))` 并跳过同步；载具模式：恢复 scale 并同步全部骨骼 |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
 | FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
+| 客户端 ConVar 定义 | `FpbConfig.ConVars`（`fpb_config.lua`）：名称、默认值、存档、help、范围；统一通过 `FpbConfig.GetConVar(name)` 获取/创建 |
 
 ## 3. 每帧数据时序
 

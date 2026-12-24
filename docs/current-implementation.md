@@ -112,6 +112,10 @@ lua/
 
 客户端 ConVar：
 
+- 所有 FPB 客户端 ConVar 的**名称、默认值、是否存档、help 文本与范围**统一定义在
+  `lua/first_person_body/client/fpb_config.lua` 的 `FpbConfig.ConVars`；业务模块只通过
+  `FpbConfig.GetConVar(name)` 获取/创建 ConVar，不再在模块内重复默认值或范围。下方列表是
+  这些定义的对外说明，修改默认值或范围时只改 `FpbConfig.ConVars`。
 - `fpb_disabled`：默认 `0`（客户端存档）；设为 `1` 时完全禁用本模块，运行中立即执行
   `Shutdown` 并移除全部 FPB 功能 hooks，清理 Body/Hands、恢复阴影与 FOV 同步；设回 `0` 时
   重新创建应用并注册 hooks。它区别于只关闭第一人称表示的 `FirstPersonBody.Config.Enabled`。

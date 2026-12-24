@@ -37,10 +37,10 @@ fpb_disabled 1   -- 完全禁用 First Person Body
 - `FirstPersonBody.Config.Enabled = false` 只关闭第一人称表示，FPB hooks 和 FOV 同步仍会继续
   执行；需要“像没有安装这个 addon 一样”的测试时使用 `fpb_disabled 1`。
 
-`fpb_disabled 1` 在启动时就已保存时，FPB 模块文件不会被 `include`，其他 FPB ConVar 也不会
-创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的 change callback。运行中先启用再禁用
-时，已创建的模块 ConVar 会保留，但不会挂载功能 hook，也不会创建 Body/Hands 实体。该值保存到
-客户端配置，测试完后记得设回 `0`。
+`fpb_disabled 1` 在启动时就已保存时，除只含定义表的 `fpb_config.lua` 外，FPB 功能模块不会被
+`include`，其他 FPB ConVar 也不会创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的
+change callback。运行中先启用再禁用时，已创建的模块 ConVar 会保留，但不会挂载功能 hook，也
+不会创建 Body/Hands 实体。该值保存到客户端配置，测试完后记得设回 `0`。
 
 ## 公开对象与方法
 
