@@ -192,6 +192,10 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 
 - `fpb_debug_native_camera_origin`：让 `FpbCameraOrigin` 返回原生 `ply:EyePos()`，用于隔离相机原点偏移
 - `fpb_debug_viewmodel_state`：每秒输出主视图/viewmodel FOV 以及 `FpbViewState` 与引擎 eye 参数的差值
+- `fpb_debug_independent_viewmodel_fov`：设为 1 时停止把 `viewmodel_fov` 同步到
+  `fov_desired`，并停止包装 ARC9 的 `GetViewModelFOV()`；切回 0 时恢复同步。用于让世界渲染的
+  `FpbHands` 与原生 viewmodel 因 FOV 不同而分离，便于观察 FpbHands 是否在绘制。这是调试开关，
+  不作为最终兼容方案。
 
 调试命令（只读，不改变行为）：
 

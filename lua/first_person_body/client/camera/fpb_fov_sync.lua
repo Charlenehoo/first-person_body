@@ -10,10 +10,15 @@
 local FpbFovSync = {}
 FpbFovSync.__index = FpbFovSync
 
+local FpbConfigClass = include("first_person_body/client/fpb_config.lua")
+
 local FOV_DESIRED_NAME = "fov_desired"
 local VIEWMODEL_FOV_NAME = "viewmodel_fov"
+local INDEPENDENT_VIEWMODEL_FOV_NAME = "fpb_debug_independent_viewmodel_fov"
 local FOV_DESIRED_IDENTIFIER = "FirstPersonBody.FpbFovSync.fov_desired"
 local VIEWMODEL_FOV_IDENTIFIER = "FirstPersonBody.FpbFovSync.viewmodel_fov"
+local INDEPENDENT_VIEWMODEL_FOV_IDENTIFIER =
+    "FirstPersonBody.FpbFovSync.independent_viewmodel_fov"
 
 ---@return FpbFovSync
 function FpbFovSync.new(viewState)
@@ -33,10 +38,21 @@ function FpbFovSync:Apply()
     local fovDesired = self._fovDesired
     local viewmodelFov = self._viewmodelFov
     if not fovDesired or not viewmodelFov then return end
+    local independent = FpbConfigClass.GetConVar(INDEPENDENT_VIEWMODEL_FOV_NAME)
+    if independent and independent:GetBool() then return end
     if viewmodelFov:GetFloat() == fovDesired:GetFloat() then return end
 
     self._applying = true
     RunConsoleCommand(VIEWMODEL_FOV_NAME, fovDesired:GetString())
+    self._applying = false
+end
+
+function FpbFovSync:RestoreSavedViewModelFov()
+    local original = self._savedViewModelFov
+    if not original or original == "" then return end
+
+    self._applying = true
+    RunConsoleCommand(VIEWMODEL_FOV_NAME, original)
     self._applying = false
 end
 
@@ -46,6 +62,7 @@ function FpbFovSync:Start()
     self._fovDesired = GetConVar(FOV_DESIRED_NAME)
     self._viewmodelFov = GetConVar(VIEWMODEL_FOV_NAME)
     if not self._fovDesired or not self._viewmodelFov then return end
+    FpbConfigClass.GetConVar(INDEPENDENT_VIEWMODEL_FOV_NAME)
 
     self._started = true
     self._savedViewModelFov = self._viewmodelFov:GetString()
@@ -61,6 +78,16 @@ function FpbFovSync:Start()
             self:Apply()
         end
     end, VIEWMODEL_FOV_IDENTIFIER)
+
+    cvars.AddChangeCallback(INDEPENDENT_VIEWMODEL_FOV_NAME, function()
+        local independent = FpbConfigClass.GetConVar(INDEPENDENT_VIEWMODEL_FOV_NAME)
+        self:RestorePatchedWeapon()
+        if independent and independent:GetBool() then
+            self:RestoreSavedViewModelFov()
+        else
+            self:Apply()
+        end
+    end, INDEPENDENT_VIEWMODEL_FOV_IDENTIFIER)
 
     self:Apply()
 end
@@ -81,7 +108,9 @@ end
 ---@param ply Player|nil
 ---@param enabled boolean
 function FpbFovSync:SyncActiveWeapon(ply, enabled)
-    local weapon = enabled and ply and ply:IsValid() and ply:GetActiveWeapon() or nil
+    local independent = FpbConfigClass.GetConVar(INDEPENDENT_VIEWMODEL_FOV_NAME)
+    local weapon = enabled and not (independent and independent:GetBool())
+        and ply and ply:IsValid() and ply:GetActiveWeapon() or nil
     if not weapon or not weapon:IsValid() or not weapon.ARC9 then
         self:RestorePatchedWeapon()
         return
@@ -111,14 +140,10 @@ function FpbFovSync:Stop()
     self:RestorePatchedWeapon()
     cvars.RemoveChangeCallback(FOV_DESIRED_NAME, FOV_DESIRED_IDENTIFIER)
     cvars.RemoveChangeCallback(VIEWMODEL_FOV_NAME, VIEWMODEL_FOV_IDENTIFIER)
+    cvars.RemoveChangeCallback(INDEPENDENT_VIEWMODEL_FOV_NAME, INDEPENDENT_VIEWMODEL_FOV_IDENTIFIER)
 
-    local original = self._savedViewModelFov
+    self:RestoreSavedViewModelFov()
     self._savedViewModelFov = nil
-    if original and original ~= "" then
-        self._applying = true
-        RunConsoleCommand(VIEWMODEL_FOV_NAME, original)
-        self._applying = false
-    end
 end
 
 return FpbFovSync

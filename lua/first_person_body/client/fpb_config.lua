@@ -107,6 +107,13 @@ FpbConfig.ConVars = {
         min = 0,
         max = 1,
     },
+    fpb_debug_independent_viewmodel_fov = {
+        default = "0",
+        save = false,
+        help = "Debug: stop syncing viewmodel_fov and ARC9 GetViewModelFOV to the main view FOV",
+        min = 0,
+        max = 1,
+    },
     fpb_debug_body_angular_velocity = {
         default = "0",
         save = false,
