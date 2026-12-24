@@ -20,6 +20,28 @@ if not fpb then return end
 - 不要修改 FPB prop 的模型、父级、骨骼 scale 或移除它；需要挂效果时，记录实体与骨骼名，并通过事件在表示切换时迁移。
 - `ClearBody`、`ClearHands`、`Shutdown`、`Ensure*`、`Sync*` 等生命周期方法以及 `FirstPersonBody.*` 内部 hook ID 属于 FPB 自用接口，外部 addon 不应调用或覆盖。
 
+## 完全禁用开关
+
+```text
+fpb_disabled 0   -- 正常启用（默认，客户端存档 ConVar）
+fpb_disabled 1   -- 完全禁用 First Person Body
+```
+
+这是模块级的开关，与 `FirstPersonBody.Config.Enabled` 不同：
+
+- `fpb_disabled 1` 可以在运行中立即生效：`FirstPersonBody:Shutdown()` 会移除 FPB 的 `Think` /
+  `RenderScene` / `CalcView` / `CalcViewModelView` / `CreateMove` hooks，清理 `FpbBody` /
+  `FpbHands`，恢复 `cl_drawownshadow`，停止 FOV 同步并恢复进入 FPB 前的 `viewmodel_fov` 值，
+  还原 ARC9 `GetViewModelFOV` 包装，重置瞄准补偿。此时 `_G.FirstPersonBody` 为 `nil`。
+- `fpb_disabled 0` 会重新创建应用并注册 hooks，不需要重连。
+- `FirstPersonBody.Config.Enabled = false` 只关闭第一人称表示，FPB hooks 和 FOV 同步仍会继续
+  执行；需要“像没有安装这个 addon 一样”的测试时使用 `fpb_disabled 1`。
+
+`fpb_disabled 1` 在启动时就已保存时，FPB 模块文件不会被 `include`，其他 FPB ConVar 也不会
+创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的 change callback。运行中先启用再禁用
+时，已创建的模块 ConVar 会保留，但不会挂载功能 hook，也不会创建 Body/Hands 实体。该值保存到
+客户端配置，测试完后记得设回 `0`。
+
 ## 公开对象与方法
 
 ### `FirstPersonBody:GetBody()`
