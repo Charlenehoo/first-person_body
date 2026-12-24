@@ -40,6 +40,9 @@
   模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
   `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
   对称性校验只比较 ValveBiped 标准动画骨。
+- **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
+  `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
+  [known-issues.md](known-issues.md)。当前暂不修复。
 
 ## 模块结构
 
