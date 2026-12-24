@@ -1,0 +1,8 @@
+---@meta
+
+-- 第三方 MOD 注入到基础类型上的字段，集中记录在这里供 LuaLS 使用。
+-- 本文件不参与 GMod 运行时加载。
+
+---@class Weapon
+---@field ARC9 boolean|nil ARC9 Weapon Base 标记（SWEP.ARC9 = true）
+---@field GetViewModelFOV (fun(self: Weapon): number|nil)|nil ARC9 Weapon Base 客户端注入的 ViewModel FOV 方法；非 ARC9 武器没有该字段
