@@ -68,7 +68,7 @@ eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
 | 概念 | 唯一来源 |
 |---|---|
 | 相机角度状态 | `FpbAimCompensation._cameraAngles` |
-| 手骨边界 | `FpbHandBoneSet`（`body/fpb_hand_bones.lua` 的 `HAND_BONE_ROOT_NAMES` + 子树闭包） |
+| 手骨边界 | `FpbHandBoneSet`（`body/fpb_hand_bones.lua` 从 Hands 两分支 + Body 最浅同名 boundary 推导的子树闭包） |
 | 相机原点 | `FpbCameraOrigin:Get(ply, cameraAngles)` |
 | 最终 CalcView 姿态 | `FpbViewState`（由 `FpbCalcView` 在 `GM:CalcView` 返回后写入） |
 | 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |
@@ -138,7 +138,7 @@ Render Hook Order（主渲染）
 - `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
 - `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
 - `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `App:SyncBody` 设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
-- Body 手骨在正常模式按 `FpbHandBoneSet` 集合把 scale 置为 NaN（隐藏顶点）并只更新非手骨索引；载具模式恢复手骨 scale、同步全部骨骼，同时清空 `FpbHands`。
+- Hands active 时 Body 隐藏 `FpbHandBoneSet` 推导的完整 Body 子树（含 BodyExclusive），只更新其余索引；Hands 不 active 时恢复操作过的 scale、同步全部骨骼，同时清空 `FpbHands`。
 
 ### 4.2 仍需要注意的时序点
 
@@ -216,8 +216,8 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
   那一帧仍然绘制
 - `CalcView` 与 `CalcViewModelView` 返回 `nil`，交回其他/默认视图链
 - `CreateMove` 重置 AimCompensation，并恢复被 `FpbFovSync` 包装的 ARC9 `GetViewModelFOV()`
-- `IsHandBone` 返回 `false`，因为 `FpbHands` 不再 active（查询语义见下）
-- `IsHandBoneStatic` 不受抑制状态影响，仍只按模型骨架判定（用于提前记录 impact）
+- `IsHandBone` / `IsHandBoneMappable` 返回 `false`，因为 `FpbHands` 不再 active
+- `IsHandBoneStatic` / `IsHandBoneMappableStatic` 不受抑制状态影响，使用已缓存的模型对 mapping
 
 ### 4.6 载具手骨模式
 
@@ -232,9 +232,13 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
   进入载具时 `previousHands` 在 callback 内仍有效，callback 返回后才 `Clear()`；离开载具时
   `hands` 已创建，`source`/`target` 分别指向应迁移的源/目标实体
+- Hands provider 不可用（源 Hands 模型不匹配、映射校验失败或 `FpbHands` 无法创建）时同样按
+  `hidden = false` 处理：清空 `FpbHands`，Body 显示全部手臂，不隐藏任何手骨
 
-离开载具后 `SetHideHandBones(true)`、重建非手骨索引，`FpbHands` 重新创建，`IsHandBone`
-恢复为 `true`。模式切换只触发一次 scale/索引状态更新，不重建 Body。
+离开载具后 `SetHideHandBones(true)`、重建同步索引，`FpbHands` 重新创建，`IsHandBone`
+对 mappable 骨恢复为 `true`。会被隐藏的 Body 子树是 Hands 两条 arm branch 最深公共同名
+boundary 的 Body 完整子树闭包；`BodyExclusive` 随子树隐藏但不属于 mappable。模式切换只触发
+一次 scale/索引状态更新，不重建 Body。
 
 ## 5. 一句话总结
 
