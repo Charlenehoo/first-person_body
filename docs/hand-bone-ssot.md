@@ -24,7 +24,7 @@ Hands 骨架拓扑 → 两条 arm branch → 每支最浅同名骨 boundary
 
 `FpbHandBoneSet` 在 `lua/first_person_body/client/body/fpb_hand_bones.lua` 中。
 
-- Hands 模型来自实际创建的 `FpbHands` ClientProp（模型常量 `FpbHands.MODEL`）。
+- Hands 模型来自实际创建的 `FpbHands` ClientProp，其模型取自运行时 `Player:GetHands():GetModel()`，不写死模型名。
 - Body 模型来自 LocalPlayer / FpbBody。
 - 首次分析 Hands 模型时读取 `GetBoneName` 与 `GetBoneParent`；客户端 prop 会先 `SetupBones`。
 - 无效骨名（`__INVALIDBONE__`）会被忽略；重名骨会让该模型分析失败。
@@ -42,12 +42,14 @@ Hands 骨架拓扑 → 两条 arm branch → 每支最浅同名骨 boundary
 
 ### 对称性校验
 
-两支必须同时满足：
+对称性校验只比较 ValveBiped 标准动画骨（`ValveBiped.Bip01_*` 标准骨架名单），
+模型自带的非标准辅助骨不参与比较；非标准节点被视为透明，其标准后代归到最近的
+标准祖先下再比较形状。两支必须同时满足：
 
-- 子树节点数量相同；
-- 忽略骨名和变换后的 rooted tree shape 同构（子形状排序后比较）。
+- 标准动画骨子树节点数量相同；
+- 忽略骨名和变换后的标准动画骨 rooted tree shape 同构（子形状排序后比较）。
 
-节点数相等但拓扑不同、或节点数不同，都按失败处理。当前 `df_hackclaw_arms.mdl` 的有效命名骨为左右各 19 根，分支从 `Spine4` 后分为 `L_Clavicle` / `R_Clavicle`，应通过校验。
+标准动画骨节点数相等但拓扑不同、或节点数不同，都按失败处理。例如 `df_hackclaw_arms.mdl` 的有效命名骨为左右各 19 根，分支从 `Spine4` 后分为 `L_Clavicle` / `R_Clavicle`，应通过校验；`kasumi_blue_arms.mdl` 的原始分支为 21/20，但标准动画骨均为 19/19，多出的 `L_Ulna`、`L_Wrist`、`R_Wrist` 不影响比较。
 
 ### 每支的 boundary
 

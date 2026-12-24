@@ -67,7 +67,7 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 返回当前的 `FpbHands` clientside prop，或者返回 `nil`。
 
 - 正常第一人称且双模型 mapping 有效时存在。
-- 载具中、第一人称 inactive、Hands 源模型不匹配或 mapping 校验失败时为 `nil`。
+- 载具中、第一人称 inactive、`Player:GetHands()` 无效、mapping 校验失败或 `FpbHands` 无法创建时为 `nil`。
 - 不要修改其骨骼/scale，也不要把它当作永久有效的实体保存。
 
 ### `FirstPersonBody:IsFirstPersonActive(ply)`
@@ -122,7 +122,7 @@ local canRemapByBoneName = FirstPersonBody:IsHandBoneMappableStatic(p, bone)
 local shouldTargetHandsNow = FirstPersonBody:IsHandBoneMappable(p, bone)
 ```
 
-对当前 `df_hackclaw_arms.mdl` 的预期：
+对 `df_hackclaw_arms.mdl` 的预期（其他 Hands 模型按实际骨架推导）：
 
 | 骨骼 | 区域 | MappableStatic | 正常第一人称 active |
 |---|---|---|---|
@@ -135,7 +135,7 @@ local shouldTargetHandsNow = FirstPersonBody:IsHandBoneMappable(p, bone)
 - 当前 LocalPlayer/Body 模型；
 - 已经注册的 FpbHands 模型拓扑。
 
-Hands 模型第一次成功创建并分析后，缓存会保留；即使之后进入载具清空了 `FpbHands`，静态查询仍然可用。在 Hands 拓扑首次建立之前，静态查询返回 `false`。当玩家模型改变时，映射会按新 Body 模型重新计算。
+Hands 模型第一次成功创建并分析后，缓存会保留；即使之后进入载具清空了 `FpbHands`，静态查询仍然可用。在 Hands 拓扑首次建立之前，静态查询返回 `false`。当玩家模型改变时，映射会按新 Body 模型重新计算。Hands 模型不写死：`FpbHands` 使用 `Player:GetHands():GetModel()`；源 Hands 模型变化时会重建 prop，并按新 Hands 模型重新推导映射。
 
 ### `FirstPersonBody.Config`
 

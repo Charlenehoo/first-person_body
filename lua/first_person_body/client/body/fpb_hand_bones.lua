@@ -12,6 +12,32 @@
 -- Everything is cached per (Hands model, Body model) pair. The returned sets
 -- are read-only views owned by this class; callers must not mutate them.
 
+local log = include("first_person_body/client/charlene_log.lua")
+
+-- ValveBiped 标准动画骨；对称性比较时只统计这些骨。
+-- 模型可以带有额外的辅助骨（例如单侧的 L_Ulna），它们不参与左右形状比较。
+local VALVE_STANDARD_CENTER_BONES = {
+    "Pelvis", "Spine", "Spine1", "Spine2", "Spine4", "Neck1", "Head1",
+}
+local VALVE_STANDARD_SIDE_BONES = {
+    "Clavicle", "UpperArm", "Forearm", "Hand",
+    "Finger0", "Finger01", "Finger02",
+    "Finger1", "Finger11", "Finger12",
+    "Finger2", "Finger21", "Finger22",
+    "Finger3", "Finger31", "Finger32",
+    "Finger4", "Finger41", "Finger42",
+    "Thigh", "Calf", "Foot", "Toe0",
+}
+local VALVE_STANDARD_BONE_NAMES = {}
+for _, bone in ipairs(VALVE_STANDARD_CENTER_BONES) do
+    VALVE_STANDARD_BONE_NAMES["ValveBiped.Bip01_" .. bone] = true
+end
+for _, side in ipairs({ "L", "R" }) do
+    for _, bone in ipairs(VALVE_STANDARD_SIDE_BONES) do
+        VALVE_STANDARD_BONE_NAMES["ValveBiped.Bip01_" .. side .. "_" .. bone] = true
+    end
+end
+
 ---@class FpbHandTopology
 ---@field model string
 ---@field boneCount integer
@@ -93,20 +119,51 @@ local function CollectSubtree(topology, root)
     return nodes, nodeSet
 end
 
---- Canonical rooted-tree shape, ignoring bone names and transforms.
+local GetStandardSubtreeShape
+
+--- Collects standard-bone children, treating non-standard nodes as
+--- transparent so their standard descendants attach to the nearest standard
+--- ancestor.
+---@param topology FpbHandTopology
+---@param node integer
+---@param childShapes string[]
+local function CollectStandardChildShapes(topology, node, childShapes)
+    local children = topology.children[node]
+    if not children then return end
+
+    for _, child in ipairs(children) do
+        if VALVE_STANDARD_BONE_NAMES[topology.names[child]] then
+            childShapes[#childShapes + 1] = GetStandardSubtreeShape(topology, child)
+        else
+            CollectStandardChildShapes(topology, child, childShapes)
+        end
+    end
+end
+
+--- Canonical rooted-tree shape over Valve standard animation bones only,
+--- ignoring bone names and transforms.
 ---@param topology FpbHandTopology
 ---@param node integer
 ---@return string
-local function GetSubtreeShape(topology, node)
+GetStandardSubtreeShape = function(topology, node)
     local childShapes = {}
+    CollectStandardChildShapes(topology, node, childShapes)
+    table.sort(childShapes)
+    return "(" .. table.concat(childShapes, ",") .. ")"
+end
+
+---@param topology FpbHandTopology
+---@param node integer
+---@return integer
+local function CountStandardSubtree(topology, node)
+    local count = VALVE_STANDARD_BONE_NAMES[topology.names[node]] and 1 or 0
     local children = topology.children[node]
     if children then
         for _, child in ipairs(children) do
-            childShapes[#childShapes + 1] = GetSubtreeShape(topology, child)
+            count = count + CountStandardSubtree(topology, child)
         end
     end
-    table.sort(childShapes)
-    return "(" .. table.concat(childShapes, ",") .. ")"
+    return count
 end
 
 ---@param topology FpbHandTopology
@@ -290,9 +347,20 @@ function FpbHandBoneSet:RegisterHandsEntity(ent)
     local model = ent:GetModel()
     if type(model) ~= "string" or model == "" then return nil end
 
+    local previousModel = self._handsModel
     local wasKnown = self._topologies[model] ~= nil
     self._handsModel = model
     local topology = self:GetTopology(ent)
+
+    if previousModel ~= model then
+        log.Info(string.format(
+            "[FPB][HandsDebug] RegisterHandsEntity: handsModel %s -> %s topology=%s error=%s",
+            tostring(previousModel),
+            model,
+            tostring(topology ~= nil),
+            tostring(self._topologyErrors[model])
+        ))
+    end
 
     if topology and not wasKnown then
         -- Any earlier mapping for this Hands model failed only because its
@@ -355,12 +423,14 @@ local function BuildMapping(bodyTopology, handsTopology)
 
     local branchLeftNodes = CollectSubtree(handsTopology, branches[1])
     local branchRightNodes = CollectSubtree(handsTopology, branches[2])
-    local leftSize, rightSize = #branchLeftNodes, #branchRightNodes
+    local leftSize = CountStandardSubtree(handsTopology, branches[1])
+    local rightSize = CountStandardSubtree(handsTopology, branches[2])
 
     mapping.branchSizes = { leftSize, rightSize, splitReason = splitReason }
     mapping.topologyMatches =
         leftSize == rightSize
-        and GetSubtreeShape(handsTopology, branches[1]) == GetSubtreeShape(handsTopology, branches[2])
+        and GetStandardSubtreeShape(handsTopology, branches[1])
+            == GetStandardSubtreeShape(handsTopology, branches[2])
 
     if leftSize ~= rightSize then
         mapping.reason = string.format(
@@ -518,6 +588,16 @@ function FpbHandBoneSet:GetMappingInfo(bodyEnt)
     end
 
     local mapping = BuildMapping(bodyTopology, handsTopology)
+    log.Info(string.format(
+        "[FPB][HandsDebug] Mapping build: handsModel=%s bodyModel=%s valid=%s reason=%s hidden=%s mappable=%s branches=%s",
+        handsModel,
+        bodyModel,
+        tostring(mapping.valid),
+        tostring(mapping.reason),
+        tostring(mapping.hiddenSet and table.Count(mapping.hiddenSet)),
+        tostring(mapping.mappableNames and table.Count(mapping.mappableNames)),
+        tostring(mapping.branches and #mapping.branches)
+    ))
     byBody[bodyModel] = mapping
     return mapping
 end

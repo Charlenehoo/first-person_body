@@ -9,6 +9,7 @@ local DISABLED_CONVAR_CALLBACK = "FirstPersonBody.DisabledSwitch"
 local FpbConfigClass = include("first_person_body/client/fpb_config.lua")
 local disabledConVar = FpbConfigClass.GetConVar(DISABLED_CONVAR_NAME)
 
+local log
 local bodyShadowConVar
 local ownShadowConVar
 
@@ -37,6 +38,8 @@ local FpbViewStateClass
 --- which is safe because every class module is a plain table definition.
 local function LoadModules()
     if FpbBodyClass then return end
+
+    log = include("first_person_body/client/charlene_log.lua")
 
     bodyShadowConVar = FpbConfigClass.GetConVar("fpb_body_shadow")
     ownShadowConVar = GetConVar("cl_drawownshadow")
@@ -76,7 +79,7 @@ App.__index = App
 function App.new()
     local config = FpbConfigClass.new()
     local viewState = FpbViewStateClass.new()
-    local handBoneSet = FpbHandBoneSetClass.new(FpbHandsClass.MODEL)
+    local handBoneSet = FpbHandBoneSetClass.new()
     local eyeOrigin = FpbCameraOriginClass.new(config.Camera)
     local aimCompensation = FpbAimCompensationClass.new(viewState)
     local rawViewPreprocessor = FpbRawViewPreprocessorClass.new()
@@ -119,19 +122,30 @@ end
 ---@return Entity|nil hands
 ---@return boolean hidden
 function App:EnsureActiveHands(ply)
-    local hands = self._hands:Ensure(ply)
-    if hands then
-        self:CacheHandsTopology(hands)
-    end
-
-    if hands and self._handBoneSet:GetMapping(ply) then
-        return hands, true
-    end
-
-    if hands then
+    local source = self._hands:GetSource(ply)
+    if not source then
         self._hands:Clear()
+        return nil, false
     end
-    return nil, false
+
+    self._handBoneSet:RegisterHandsEntity(source)
+    local mapping = self._handBoneSet:GetMappingInfo(ply)
+    if not mapping or not mapping.valid then
+        log.Info(string.format(
+            "[FPB][HandsDebug] EnsureActiveHands: mapping invalid, skip hands handsModel=%s bodyModel=%s reason=%s",
+            tostring(self._handBoneSet:GetHandsModel()),
+            tostring(ply:GetModel()),
+            tostring(mapping and mapping.reason)
+        ))
+        self._hands:Clear()
+        return nil, false
+    end
+
+    local hands = self._hands:Ensure(ply)
+    if not hands then return nil, false end
+
+    self:CacheHandsTopology(hands)
+    return hands, true
 end
 
 ---@class FpbHandBoneVisibilityChange
@@ -223,6 +237,16 @@ function App:UpdateRepresentation(ply)
     self._firstPersonActive = active
     self:SetOwnShadowActive(active)
 
+    if previousActive ~= active then
+        log.Info(string.format(
+            "[FPB][HandsDebug] UpdateRepresentation: active %s -> %s playerModel=%s inVehicle=%s",
+            tostring(previousActive),
+            tostring(active),
+            tostring(ply:GetModel()),
+            tostring(ply:InVehicle())
+        ))
+    end
+
     if not active then
         self._handBonesHidden = nil
 
@@ -266,6 +290,15 @@ function App:UpdateRepresentation(ply)
 
         local body = self._body:Ensure(ply)
 
+        log.Info(string.format(
+            "[FPB][HandsDebug] UpdateRepresentation: activate handsValid=%s hidden=%s inVehicle=%s handsModel=%s bodyModel=%s",
+            tostring(IsValid(hands)),
+            tostring(hidden),
+            tostring(ply:InVehicle()),
+            tostring(self._handBoneSet:GetHandsModel()),
+            tostring(ply:GetModel())
+        ))
+
         if previousActive ~= nil then
             hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
                 player = ply,
@@ -293,6 +326,17 @@ function App:UpdateRepresentation(ply)
 
     local previousHidden = self._handBonesHidden
     self._handBonesHidden = hidden
+
+    if previousHidden ~= nil and previousHidden ~= hidden then
+        log.Info(string.format(
+            "[FPB][HandsDebug] UpdateRepresentation: hidden %s -> %s handsValid=%s handsModel=%s bodyModel=%s",
+            tostring(previousHidden),
+            tostring(hidden),
+            tostring(IsValid(hands)),
+            tostring(self._handBoneSet:GetHandsModel()),
+            tostring(ply:GetModel())
+        ))
+    end
 
     if previousHidden == nil or previousHidden == hidden then
         self._body:SetHideHandBones(hidden)

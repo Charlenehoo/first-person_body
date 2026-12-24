@@ -18,6 +18,8 @@
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
+local log = include("first_person_body/client/charlene_log.lua")
+
 local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local debugAngularVelocityConVar = FpbConfig.GetConVar("fpb_debug_body_angular_velocity")
 
@@ -51,6 +53,7 @@ end
 ---@param body Entity
 function FpbBody:_ApplyHandBoneVisibility(body)
     local previous = self._manipulatedHandBones
+    local previousCount = previous and table.Count(previous) or 0
     if previous then
         local normal = Vector(1, 1, 1)
         for bone in pairs(previous) do
@@ -59,10 +62,27 @@ function FpbBody:_ApplyHandBoneVisibility(body)
         self._manipulatedHandBones = nil
     end
 
-    if not self._hideHandBones then return end
+    if not self._hideHandBones then
+        log.Info(string.format(
+            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=false restored=%d",
+            tostring(body:GetModel()),
+            previousCount
+        ))
+        return
+    end
 
     local handBones = self._handBoneSet:GetHiddenBoneSet(body)
-    if not handBones then return end
+    if not handBones then
+        local info = self._handBoneSet:GetMappingInfo(body)
+        log.Info(string.format(
+            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true mappingInvalid reason=%s handsModel=%s restored=%d",
+            tostring(body:GetModel()),
+            tostring(info and info.reason),
+            tostring(self._handBoneSet:GetHandsModel()),
+            previousCount
+        ))
+        return
+    end
 
     local nan = 0 / 0
     local nanScale = Vector(nan, nan, nan)
@@ -72,6 +92,13 @@ function FpbBody:_ApplyHandBoneVisibility(body)
         applied[bone] = true
     end
     self._manipulatedHandBones = applied
+    log.Info(string.format(
+        "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true handsModel=%s hidden=%d restored=%d",
+        tostring(body:GetModel()),
+        tostring(self._handBoneSet:GetHandsModel()),
+        table.Count(applied),
+        previousCount
+    ))
 end
 
 ---@param body Entity
@@ -170,6 +197,16 @@ function FpbBody:Ensure(ply)
         and self._entity:GetParent() == ply then
         return self._entity
     end
+
+    log.Info(string.format(
+        "[FPB][HandsDebug] Body Ensure: recreate newModel=%s oldModel=%s oldValid=%s oldEntityModel=%s oldParentMatch=%s hide=%s",
+        tostring(model),
+        tostring(self._model),
+        tostring(IsValid(self._entity)),
+        tostring(IsValid(self._entity) and self._entity:GetModel() or nil),
+        tostring(IsValid(self._entity) and self._entity:GetParent() == ply),
+        tostring(self._hideHandBones)
+    ))
 
     self:_Destroy()
 

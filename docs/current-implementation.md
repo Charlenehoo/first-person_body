@@ -36,6 +36,10 @@
 - **手骨拓扑 API**：`IsHandBoneStatic` 返回区域（含 BodyExclusive）；`IsHandBoneMappableStatic`
   返回同名交集（唯一 remap 承诺）；active 分流用 `IsHandBone` / `IsHandBoneMappable`。
   静态查询不受 active/载具/Config.Enabled/实体当前是否存在影响，但依赖已注册的 Hands 模型拓扑。
+- **动态 Hands 模型**：`FpbHands:Ensure` 从 `Player:GetHands():GetModel()` 取得当前模型；源 Hands
+  模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
+  `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
+  对称性校验只比较 ValveBiped 标准动画骨。
 
 ## 模块结构
 

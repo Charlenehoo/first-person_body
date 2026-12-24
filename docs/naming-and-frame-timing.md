@@ -257,7 +257,7 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
   进入载具时 `previousHands` 在 callback 内仍有效，callback 返回后才 `Clear()`；离开载具时
   `hands` 已创建，`source`/`target` 分别指向应迁移的源/目标实体
-- Hands provider 不可用（源 Hands 模型不匹配、映射校验失败或 `FpbHands` 无法创建）时同样按
+- Hands provider 不可用（源 Hands 无效、映射校验失败或 `FpbHands` 无法创建）时同样按
   `hidden = false` 处理：清空 `FpbHands`，Body 显示全部手臂，不隐藏任何手骨
 
 离开载具后 `SetHideHandBones(true)`、重建同步索引，`FpbHands` 重新创建，`IsHandBone`
