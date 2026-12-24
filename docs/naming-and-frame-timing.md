@@ -14,7 +14,8 @@
 |---|---|---|
 | `EyeOrigin` | `FpbCameraOrigin` | 相机原点：`eyes` 附件位置 + 沿相机 forward 的 offset |
 | `ViewState` | `FpbViewState` | 最终 `GM:CalcView` 返回的 origin / angles / fov 快照 |
-| `AimCompensation` | `FpbAimCompensation` | CreateMove 中的相机角度、aim 补偿与 raw pitch clamp |
+| `RawViewPreprocessor` | `FpbRawViewPreprocessor` | CreateMove 的 raw 输入约束 stage（当前为 pitch clamp，载具 yaw 也将放这里） |
+| `AimCompensation` | `FpbAimCompensation` | 消费前序 raw 角度的相机角度状态与 aim 补偿 |
 | `CalcView` | `FpbCalcView` | `CalcView` hook 的组合逻辑 |
 | `ViewModelView` | `FpbViewModelView` | `CalcViewModelView` hook 的组合逻辑 |
 | `FovSync` | `FpbFovSync` | `viewmodel_fov` 与 `fov_desired` 同步 |
@@ -66,7 +67,8 @@ gamemode 的对应近/远裁剪距离）。
 - 相机原点（`FpbCameraOrigin` / `FpbViewState.origin`）≠ 射击原点（`ply:EyePos()`）
 - 相机角度（`FpbAimCompensation` 的 `_cameraAngles`）≠ 写入 `cmd` 的 aim 角度（`aimAngles`）
 - `_lastAimAngles` 保存上一帧 aim 角度，用于计算鼠标增量
-- raw view pitch 被非对称的 `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制，但 aim 角度不套用这个限制
+- raw view pitch 由 `FpbRawViewPreprocessor` 按非对称的 `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制；
+  后续 `FpbAimCompensation` 消费已预处理的 raw，但计算出的 aim 角度不套用这个限制
 - `viewmodel_fov` 强制同步到 `fov_desired`，但两套 FOV 原本是不同引擎概念
 - Body 骨架来自玩家骨骼，Hands 骨架来自 `Player:GetHands()`
 
@@ -94,8 +96,12 @@ gamemode 的对应近/远裁剪距离）。
   └─ FpbBody:Ensure / FpbHands:Ensure（创建 ClientProp，挂 BuildBonePositions 回调）
 
 CreateMove（输入/预测阶段）
+  ├─ FpbRawViewPreprocessor:Process(cmd, ply)
+  │    ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
+  │    ├─ 如需写入 raw，使用 cmd:SetViewAngles(rawAngles)
+  │    └─ 载具中的 raw 约束后续也放在这一 stage
   └─ FpbAimCompensation:OnCreateMove(cmd)
-       ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
+       ├─ 读取前序 stage 写入后的 cmd:GetViewAngles()（已预处理的 raw）
        ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
        ├─ 用 ply:EyePos() 和射线命中点计算 aimAngles
        ├─ cmd:SetViewAngles(aimAngles)
