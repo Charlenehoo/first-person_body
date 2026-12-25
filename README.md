@@ -83,7 +83,8 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 - 玩家处于观察者模式
 - 玩家有有效 ragdoll entity
 
-注意：载具中通常仍返回 `true`；载具只切换 Body/Hands 的手部表示，不取消 Body/相机。
+注意：载具中通常仍返回 `true`；载具只切换 Body/Hands 的手部表示，不取消 Body/相机。离开载具时
+会先拆除当前第一人称表示并在下一帧重建，在这一帧的重建间隔内返回 `false`。
 
 ### 头部隐藏与 Body 隐藏骨查询
 
@@ -207,7 +208,9 @@ ConVar 设为 `0`。
 hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
 ```
 
-表示 Body 手骨隐藏/显示状态以及 FpbHands provider 发生切换。除了载具外，Hands provider 变为可用/不可用或 mapping 校验结果变化也会触发它。
+表示 Body 手骨隐藏/显示状态以及 FpbHands provider 发生切换。Hands provider 变为可用/不可用或
+mapping 校验结果变化时会触发它。进入载具仍会触发 `hidden = false`；离开载具改为下一节的
+`FirstPersonActiveChanged` 先停用再重建流程，不再触发本事件。
 
 `change` 字段（类型 `FpbHandBoneVisibilityChange`）：
 
@@ -224,7 +227,7 @@ hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
 
 时序：
 
-- **`hidden = true`**（离开载具、Hands 重新可用等）：
+- **`hidden = true`**（非载具状态下 Hands 重新可用等）：
   - `body` 与新 `hands` 有效；
   - `source = body`，`target = hands`；
   - callback 内可把旧 Body 上的 hand-region 效果迁移到 `hands`；
@@ -254,7 +257,8 @@ end)
 hook.Run("FirstPersonBody.FirstPersonActiveChanged", player, change)
 ```
 
-覆盖第一人称表示的清理与恢复，包括死亡、观察者、布娃娃、第三人称等。
+覆盖第一人称表示的清理与恢复，包括死亡、观察者、布娃娃、第三人称，以及离开载具后的
+拆除/重建。
 
 `change` 字段（类型 `FpbFirstPersonActiveChange`）：
 
@@ -279,6 +283,9 @@ hook.Run("FirstPersonBody.FirstPersonActiveChanged", player, change)
   1. 先创建新 Body/Hands
   2. 再发出事件，`body` / `hands` 有效
 - 服务器首次加载后的初始激活不一定触发事件；它表示一次真实状态切换。
+- 离开载具时先触发一次 deactivation：旧 Body/Hands 在 callback 内有效，callback 返回后清理；
+  当前帧不再创建第一人称表示。下一帧重新创建 Body/Hands、隐藏手骨并触发 activation。
+  因此卡顿期间显示的是原生第一人称画面。
 - 事件在 `Think` 阶段同步触发；不要在 callback 返回后继续使用 old entities。
 
 示例：
@@ -302,6 +309,7 @@ end)
 |---|---|---|---|---|---|
 | 正常第一人称，映射有效 | true | 有效 | 有效 | true | Mappable 骨 |
 | 载具中 | true | 有效 | nil | false | false |
+| 刚离开载具、等待下一帧重建 | false | nil | nil | 不适用 | false |
 | Hands 不可用/映射失败 | true | 有效 | nil | false | false |
 | 死亡/观察者/布娃娃/第三人称 | false | nil（清理后） | nil | 不适用 | false |
 

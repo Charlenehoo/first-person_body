@@ -148,7 +148,7 @@ local mappable = FirstPersonBody:IsHandBoneMappableStatic(p, bone)
 
 ## 可见性事件
 
-事件语义不变：
+手部 provider 切换事件语义：
 
 ```lua
 hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
@@ -156,7 +156,9 @@ hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
 
 - `hidden = true`：Hands 成为 active provider，Body 隐藏 `B_sub`；`change.hands` 是新 Hands，`source = body`，`target = hands`。
 - `hidden = false`：Body 手臂可见，Hands 被清空（进入载具、Hands 失效或无法建立映射）；`change.previousHands` 在 callback 内仍有效，callback 返回后 `Clear()`；`source = previousHands`，`target = body`。
-- `FirstPersonBody.FirstPersonActiveChanged` 仍负责 active/死亡/观察者/第三人称等生命周期。
+- 离开载具不触发本事件：此时先发 `FirstPersonActiveChanged(active=false)` 拆除旧表示，下一帧重建
+  Body/Hands 后发 `FirstPersonActiveChanged(active=true)`，避免 Hands 创建卡顿时短暂出现四臂。
+- `FirstPersonBody.FirstPersonActiveChanged` 还负责 active/死亡/观察者/第三人称等生命周期。
 
 ## 缓存与调试
 

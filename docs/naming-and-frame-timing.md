@@ -255,14 +255,17 @@ ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()
 - `FirstPersonBody:IsHandBoneMappable` 返回 `false`，外部血液/命中 remap 应使用 `GetBody()`
 - 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
   进入载具时 `previousHands` 在 callback 内仍有效，callback 返回后才 `Clear()`；离开载具时
-  `hands` 已创建，`source`/`target` 分别指向应迁移的源/目标实体
+  不触发该事件，而是先发出 `FirstPersonActiveChanged(active=false)` 并由旧 Body/Hands 迁移到 Player
 - Hands provider 不可用（源 Hands 无效、映射校验失败或 `FpbHands` 无法创建）时同样按
   `hidden = false` 处理：清空 `FpbHands`，Body 显示全部手臂，不隐藏任何手骨
 
-离开载具后 `SetHideHandBones(true)`、重建同步索引，`FpbHands` 重新创建，`IsHandBoneMappable`
-对 mappable 骨恢复为 `true`。会被隐藏的 Body 子树是 Hands 两条 arm branch 最深公共同名
-boundary 的 Body 完整子树闭包；`BodyExclusive` 随子树隐藏但不属于 mappable。模式切换只触发
-一次 scale/索引状态更新，不重建 Body。
+离开载具时 `FpbRepresentation` 先发 `FirstPersonActiveChanged(active=false)`、清理旧 Body/Hands，
+并通过 `_rebuildPending` 把重建推迟到下一帧（`FrameNumber()` 增大后）。当前帧的
+`IsFirstPersonActive` 返回 `false`，相机/瞄准/FOV 同步停止；下一帧按正常 activation 路径重新创建
+Hands、设 `SetHideHandBones(true)` 并重建 Body，再发 `FirstPersonActiveChanged(active=true)`。
+这样 Hands 创建期间的空档显示原生第一人称，而不是四条手臂同时可见。进入载具的模式切换仍只更新
+scale/索引，不重建 Body。会被隐藏的 Body 子树是 Hands 两条 arm branch 最深公共同名 boundary 的
+Body 完整子树闭包；`BodyExclusive` 随子树隐藏但不属于 mappable。
 
 ## 5. 一句话总结
 

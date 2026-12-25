@@ -7,6 +7,9 @@
 ---@field private _ownShadowConVar ConVar|nil
 ---@field private _ownShadowOriginal integer|nil
 ---@field private _ownShadowApplied boolean
+---@field private _wasInVehicle boolean|nil
+---@field private _rebuildPending boolean
+---@field private _rebuildFrame integer|nil
 local FpbRepresentation = {}
 FpbRepresentation.__index = FpbRepresentation
 
@@ -33,6 +36,9 @@ function FpbRepresentation.new(body, hands, handBoneSet)
         _ownShadowConVar = ownShadowConVar,
         _ownShadowOriginal = nil,
         _ownShadowApplied = false,
+        _wasInVehicle = nil,
+        _rebuildPending = false,
+        _rebuildFrame = nil,
     }, FpbRepresentation)
 end
 
@@ -63,6 +69,7 @@ end
 ---@return boolean
 function FpbRepresentation:IsFirstPersonActive(ply)
     if not ply or not ply:IsValid() then return false end
+    if self._rebuildPending then return false end
     if not ply:Alive() then return false end
     if ply:ShouldDrawLocalPlayer() then return false end
 
@@ -104,6 +111,44 @@ function FpbRepresentation:SetOwnShadowActive(active)
     end
 end
 
+--- Tears down the current Body/Hands after a vehicle exit and leaves the
+--- representation inactive for the rest of this frame. The next frame rebuilds
+--- from scratch, so a hitch during Hands creation shows the native first-person
+--- view instead of briefly showing Body arms and FpbHands together.
+---@param ply Player
+function FpbRepresentation:_RebuildAfterVehicleExit(ply)
+    local previousBody = self._body:Get()
+    local previousHands = self._hands:Get()
+    if previousBody and previousBody:IsValid() then previousBody:SetNoDraw(true) end
+    if previousHands and previousHands:IsValid() then previousHands:SetNoDraw(true) end
+    self:SetOwnShadowActive(false)
+
+    hook.Run(FIRST_PERSON_ACTIVE_EVENT, ply, {
+        player = ply,
+        active = false,
+        previousActive = true,
+        body = nil,
+        hands = nil,
+        previousBody = previousBody,
+        previousHands = previousHands,
+        target = ply,
+    })
+
+    self._body:Clear()
+    self._hands:Clear()
+    self._firstPersonActive = false
+    self._handBonesHidden = nil
+    self._rebuildPending = true
+    self._rebuildFrame = FrameNumber()
+
+    log.Info(string.format(
+        "[FPB][VehicleRebuild] teardown: previousBodyValid=%s previousHandsValid=%s rebuildFrame=%d",
+        tostring(previousBody and previousBody:IsValid()),
+        tostring(previousHands and previousHands:IsValid()),
+        self._rebuildFrame
+    ))
+end
+
 --- Handles first-person activity transitions and Hands-provider visibility
 --- changes (vehicle state, Hands availability, or mapping validity).
 --- Deactivation emits FirstPersonBody.FirstPersonActiveChanged before old
@@ -115,12 +160,31 @@ function FpbRepresentation:UpdateRepresentation(ply)
     if not ply or not ply:IsValid() then
         self._firstPersonActive = nil
         self._handBonesHidden = nil
+        self._wasInVehicle = nil
+        self._rebuildPending = false
+        self._rebuildFrame = nil
         self:SetOwnShadowActive(false)
         return
     end
 
+    local inVehicle = ply:InVehicle()
+    local wasInVehicle = self._wasInVehicle
+    self._wasInVehicle = inVehicle
+
+    if self._rebuildPending then
+        if FrameNumber() <= (self._rebuildFrame or -1) then return end
+        self._rebuildPending = false
+        self._rebuildFrame = nil
+    end
+
     local active = self:IsFirstPersonActive(ply)
     local previousActive = self._firstPersonActive
+
+    if active and previousActive == true and wasInVehicle == true and not inVehicle then
+        self:_RebuildAfterVehicleExit(ply)
+        return
+    end
+
     self._firstPersonActive = active
     self:SetOwnShadowActive(active)
 
@@ -202,7 +266,6 @@ function FpbRepresentation:UpdateRepresentation(ply)
         return
     end
 
-    local inVehicle = ply:InVehicle()
     local hands
     local hidden
     if inVehicle then

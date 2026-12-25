@@ -29,10 +29,16 @@
 - **载具/无 Hands 模式**：`Player:InVehicle()` 为真或 Hands provider 不可用时清空
   `FpbHands`，并让 `FpbBody` 不隐藏手骨而是复制并显示 Body 手臂；Hands 恢复后按派生出的
   完整 Body 子树隐藏。此时 `FirstPersonBody:IsHandBoneMappable` 返回 `false`，血液 remap 应走 Body。
-- **手骨可见性事件**：载具切换导致手骨隐藏状态变化时发出
+- **离开载具重建**：检测到 `InVehicle()` 从 `true` 变为 `false` 且第一人称 active 时，先发出
+  `FirstPersonActiveChanged(active=false)`，清理旧 Body/Hands，并把本次重建推迟到下一帧。当前
+  帧的 `IsFirstPersonActive` 返回 `false`，相机/瞄准/FOV 同步也停止，因此卡顿发生在重建 Hands
+  时，屏幕上保留的是原生第一人称画面，而不是 Body 手臂与 FpbHands 同时可见。下一帧按正常
+  activation 流程重建 Body/Hands 并发出 `FirstPersonActiveChanged(active=true)`。
+- **手骨可见性事件**：进入载具等导致手骨隐藏状态变化时发出
   `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；`change.source` / `change.target`
-  给出可迁移血液的实体，`previousHands` 在进入载具的 callback 内仍然有效。
-- **第一人称 active 事件**：死亡、观察者、布娃娃、第三人称等 active → suppressed
+  给出可迁移血液的实体，`previousHands` 在进入载具的 callback 内仍然有效。离开载具的
+  拆除/重建改走 `FirstPersonActiveChanged`，不触发本事件。
+- **第一人称 active 事件**：死亡、观察者、布娃娃、第三人称以及离开载具重建等 active → suppressed
   切换前发出 `FirstPersonBody.FirstPersonActiveChanged(player, change)`；`previousBody` /
   `previousHands` 在 callback 内仍然有效，callback 返回后才清理，`target` 为玩家。恢复 active
   时先创建新 Body/Hands 再发事件。
