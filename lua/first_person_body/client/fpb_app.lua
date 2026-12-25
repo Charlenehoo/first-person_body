@@ -17,7 +17,6 @@ local FpbRepresentationClass = include("first_person_body/client/fpb_representat
 ---@field private _hands FpbHands
 ---@field private _calcView FpbCalcView
 ---@field private _viewModelView FpbViewModelView
----@field private _eyeOrigin FpbCameraOrigin
 ---@field private _fovSync FpbFovSync
 ---@field private _aimCompensation FpbAimCompensation
 ---@field private _rawViewPreprocessor FpbRawViewPreprocessor
@@ -43,12 +42,11 @@ function App.new()
         _hands = hands,
         _calcView = FpbCalcViewClass.new(eyeOrigin, aimCompensation, viewState),
         _viewModelView = FpbViewModelViewClass.new(eyeOrigin, viewState),
-        _eyeOrigin = eyeOrigin,
         _fovSync = FpbFovSyncClass.new(viewState),
         _aimCompensation = aimCompensation,
         _rawViewPreprocessor = rawViewPreprocessor,
         _viewState = viewState,
-        _representation = FpbRepresentationClass.new(body, hands, handBoneSet, eyeOrigin),
+        _representation = FpbRepresentationClass.new(body, hands, handBoneSet),
     }, App)
 end
 
@@ -127,7 +125,7 @@ end
 function App:IsBodyBoneHiddenStatic(ent, bone)
     local ply = LocalPlayer()
     if not IsValid(ply) then return false end
-    return self._body:IsBoneHiddenStatic(ent, bone, self._eyeOrigin:GetEyeBone(ply))
+    return self._body:IsBoneHiddenStatic(ent, bone)
 end
 
 function App:_EnsureBody()

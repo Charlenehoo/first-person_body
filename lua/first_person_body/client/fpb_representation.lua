@@ -2,7 +2,6 @@
 ---@field private _body FpbBody
 ---@field private _hands FpbHands
 ---@field private _handBoneSet FpbHandBoneSet
----@field private _eyeOrigin FpbCameraOrigin
 ---@field private _handBonesHidden boolean|nil
 ---@field private _firstPersonActive boolean|nil
 ---@field private _ownShadowConVar ConVar|nil
@@ -23,14 +22,12 @@ local FIRST_PERSON_ACTIVE_EVENT = "FirstPersonBody.FirstPersonActiveChanged"
 ---@param body FpbBody
 ---@param hands FpbHands
 ---@param handBoneSet FpbHandBoneSet
----@param eyeOrigin FpbCameraOrigin
 ---@return FpbRepresentation
-function FpbRepresentation.new(body, hands, handBoneSet, eyeOrigin)
+function FpbRepresentation.new(body, hands, handBoneSet)
     return setmetatable({
         _body = body,
         _hands = hands,
         _handBoneSet = handBoneSet,
-        _eyeOrigin = eyeOrigin,
         _handBonesHidden = nil,
         _firstPersonActive = nil,
         _ownShadowConVar = ownShadowConVar,
@@ -179,7 +176,7 @@ function FpbRepresentation:UpdateRepresentation(ply)
         self._body:SetHideHandBones(hidden)
 
         local body = self._body:Ensure(ply)
-        self._body:SetHiddenHeadBone(self._eyeOrigin:GetEyeBone(ply))
+        self._body:SetHiddenHeadBone()
 
         log.Info(string.format(
             "[FPB][HandsDebug] UpdateRepresentation: activate handsValid=%s hidden=%s inVehicle=%s handsModel=%s bodyModel=%s",
@@ -332,7 +329,7 @@ function FpbRepresentation:EnsureBody()
     end
 
     self._body:Ensure(ply)
-    self._body:SetHiddenHeadBone(self._eyeOrigin:GetEyeBone(ply))
+    self._body:SetHiddenHeadBone()
 end
 
 function FpbRepresentation:EnsureHands()

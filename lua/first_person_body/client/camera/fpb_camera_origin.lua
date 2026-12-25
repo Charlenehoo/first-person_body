@@ -46,21 +46,6 @@ function FpbCameraOrigin:Get(ply, cameraAngles)
     return origin
 end
 
---- Returns the bone index that the configured eyes attachment follows on the
---- current player model. This is the root of the Body head subtree hidden from
---- the first-person view.
----@param ply Player
----@return integer|nil
-function FpbCameraOrigin:GetEyeBone(ply)
-    local attachment = self:_GetAttachment(ply)
-    if not attachment then return nil end
-
-    local bone = attachment.Bone
-    if type(bone) ~= "number" or bone < 0 then return nil end
-
-    return bone
-end
-
 --- Caches the attachment id per player model while letting a temporarily
 --- missing attachment be retried on later frames.
 ---@param ply Player

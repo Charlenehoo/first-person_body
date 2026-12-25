@@ -15,8 +15,7 @@
 ---@field private _syncBoneIndices integer[]|nil
 ---@field private _hideHandBones boolean
 ---@field private _manipulatedHandBones table<integer, boolean>|nil
----@field private _hiddenHeadBone integer|nil
----@field private _manipulatedHeadBones table<integer, boolean>|nil
+---@field private _hiddenHeadBones table<integer, boolean>|nil
 local FpbBody = {}
 FpbBody.__index = FpbBody
 
@@ -24,6 +23,8 @@ local log = include("first_person_body/client/charlene_log.lua")
 
 local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local debugAngularVelocityConVar = FpbConfig.GetConVar("fpb_debug_body_angular_velocity")
+
+local HEAD_HIDE_BONE_NAME = "ValveBiped.Bip01_Neck1"
 
 ---@param ent Entity
 ---@param root integer
@@ -83,8 +84,7 @@ function FpbBody.new(config, handBoneSet)
         _syncBoneIndices = nil,
         _hideHandBones = true,
         _manipulatedHandBones = nil,
-        _hiddenHeadBone = nil,
-        _manipulatedHeadBones = nil,
+        _hiddenHeadBones = nil,
     }, FpbBody)
 end
 
@@ -142,47 +142,30 @@ function FpbBody:_ApplyHandBoneVisibility(body)
     ))
 end
 
---- Hides the subtree rooted at the eyes-attachment bone on the current Body.
---- The attachment is attached to the same model as the Body, so its bone index
---- addresses the corresponding Body bone directly.
----@param bone integer|nil
-function FpbBody:SetHiddenHeadBone(bone)
+--- Selects the fixed `ValveBiped.Bip01_Neck1` subtree as the Body head hide
+--- set. These bones keep syncing the Player's current pose and are written
+--- with zero scale in _BuildBonePositions.
+function FpbBody:SetHiddenHeadBone()
     local body = self:Get()
     if not body then
-        self._hiddenHeadBone = bone
+        self._hiddenHeadBones = nil
         return
     end
 
-    if self._hiddenHeadBone == bone and (bone == nil or self._manipulatedHeadBones ~= nil) then
-        return
-    end
+    if self._hiddenHeadBones ~= nil then return end
 
-    if self._manipulatedHeadBones then
-        local normal = Vector(1, 1, 1)
-        for boneIndex in pairs(self._manipulatedHeadBones) do
-            body:ManipulateBoneScale(boneIndex, normal)
-        end
-        self._manipulatedHeadBones = nil
-    end
-
-    self._hiddenHeadBone = bone
-    self._syncBoneIndices = nil
-
-    if not bone then return end
-
-    local headBones = CollectBoneSubtree(body, bone)
+    local root = body:LookupBone(HEAD_HIDE_BONE_NAME)
+    if type(root) ~= "number" or root < 0 then return end
+    local headBones = CollectBoneSubtree(body, root)
     if not headBones then return end
 
-    local nan = 0 / 0
-    local nanScale = Vector(nan, nan, nan)
-    for boneIndex in pairs(headBones) do
-        body:ManipulateBoneScale(boneIndex, nanScale)
-    end
-    self._manipulatedHeadBones = headBones
+    self._hiddenHeadBones = headBones
+
     log.Info(string.format(
-        "[FPB][HeadDebug] shrink head subtree: bodyModel=%s eyeBone=%d hidden=%d",
+        "[FPB][HeadDebug] hide head: bodyModel=%s headHideRoot=%d(%s) hidden=%d",
         tostring(body:GetModel()),
-        bone,
+        root,
+        tostring(body:GetBoneName(root)),
         table.Count(headBones)
     ))
 end
@@ -203,7 +186,7 @@ function FpbBody:IsBoneHidden(ent, bone)
     for hiddenIndex in pairs(self._manipulatedHandBones or {}) do
         if body:GetBoneName(hiddenIndex) == name then return true end
     end
-    for hiddenIndex in pairs(self._manipulatedHeadBones or {}) do
+    for hiddenIndex in pairs(self._hiddenHeadBones or {}) do
         if body:GetBoneName(hiddenIndex) == name then return true end
     end
     return false
@@ -214,9 +197,8 @@ end
 --- the Body entity currently exists.
 ---@param ent Entity
 ---@param bone integer|string
----@param eyeBone integer|nil
 ---@return boolean
-function FpbBody:IsBoneHiddenStatic(ent, bone, eyeBone)
+function FpbBody:IsBoneHiddenStatic(ent, bone)
     local ply = LocalPlayer()
     if not IsValid(ply) then return false end
 
@@ -230,12 +212,12 @@ function FpbBody:IsBoneHiddenStatic(ent, bone, eyeBone)
         end
     end
 
-    if eyeBone then
-        local headBones = CollectBoneSubtree(ply, eyeBone)
-        if headBones then
-            for hiddenIndex in pairs(headBones) do
-                if ply:GetBoneName(hiddenIndex) == name then return true end
-            end
+    local root = ply:LookupBone(HEAD_HIDE_BONE_NAME)
+    if type(root) ~= "number" or root < 0 then return false end
+    local headBones = CollectBoneSubtree(ply, root)
+    if headBones then
+        for hiddenIndex in pairs(headBones) do
+            if ply:GetBoneName(hiddenIndex) == name then return true end
         end
     end
 
@@ -256,14 +238,14 @@ function FpbBody:_BuildBonePositions(body, boneCount)
 
     local count = math.min(boneCount, ply:GetBoneCount())
     local updateIndices = self._syncBoneIndices
+    local headBones = self._hiddenHeadBones
     if not updateIndices then
-        -- Compute the sync index list for the current mode. Hidden mode skips
-        -- the derived Body arm subtree; visible mode includes every bone.
+        -- Hands use a persistent NaN manipulation and are skipped. Head bones
+        -- stay in this list: they need the Player's pose before zeroing scale.
         updateIndices = {}
         local handBones = self._hideHandBones and self._handBoneSet:GetHiddenBoneSet(body) or nil
-        local headBones = self._manipulatedHeadBones
         for i = 0, count - 1 do
-            if not (handBones and handBones[i]) and not (headBones and headBones[i]) then
+            if not (handBones and handBones[i]) then
                 updateIndices[#updateIndices + 1] = i
             end
         end
@@ -272,12 +254,19 @@ function FpbBody:_BuildBonePositions(body, boneCount)
 
     local playerBoneMatrix = self._playerBoneMatrix
 
+    -- Head bones are copied from the Player's current pose and then written
+    -- with zero scale, so their hidden state follows the Body's pose every pass.
     for _, i in ipairs(updateIndices) do
         local bodyBoneMatrix = body:GetBoneMatrix(i)
         if bodyBoneMatrix then
             ply:CopyBoneMatrix(i, playerBoneMatrix)
             bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
             bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
+            if headBones and headBones[i] then
+                bodyBoneMatrix:SetScale(Vector(0, 0, 0))
+            else
+                bodyBoneMatrix:SetScale(Vector(1, 1, 1))
+            end
             body:SetBoneMatrix(i, bodyBoneMatrix)
         end
     end
@@ -293,8 +282,7 @@ function FpbBody:_Destroy()
     self._callbackId = nil
     self._syncBoneIndices = nil
     self._manipulatedHandBones = nil
-    self._hiddenHeadBone = nil
-    self._manipulatedHeadBones = nil
+    self._hiddenHeadBones = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
     self._lastTransformTime = nil
