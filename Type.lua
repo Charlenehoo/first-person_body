@@ -7,3 +7,4 @@
 ---@field ARC9 boolean|nil ARC9 Weapon Base 标记（SWEP.ARC9 = true）
 ---@field GetViewModelFOV (fun(self: Weapon): number|nil)|nil ARC9 Weapon Base 客户端注入的 ViewModel FOV 方法；非 ARC9 武器没有该字段
 ---@field DefaultHoldType string|nil 第三方武器 SWEP 的默认持枪姿态名
+---@field ViewModelFOV number|nil GMod SWEP 基类的 viewmodel FOV 字段；API stub 未建模，Tool Gun 继承默认值 62

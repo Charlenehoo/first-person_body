@@ -75,7 +75,7 @@ lua/
       fpb_camera_origin.lua        -- eyes 附件位置/骨骼查询与按模型缓存
       fpb_calc_view.lua            -- CalcView：移动相机 + Facepunch 视图调用链
       fpb_view_model_view.lua      -- CalcViewModelView：viewmodel 位置修正 + Facepunch 调用链
-      fpb_fov_sync.lua             -- FOV 同步（含 ARC9 适配）
+      fpb_fov_sync.lua             -- FOV 同步（含 ARC9 与 Tool Gun 适配）
       fpb_aim_compensation.lua     -- 瞄准补偿
       fpb_raw_view_preprocessor.lua -- raw 输入 pitch/载具 yaw 约束
       fpb_view_state.lua           -- 相机状态快照

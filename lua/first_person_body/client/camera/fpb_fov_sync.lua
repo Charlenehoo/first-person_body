@@ -6,7 +6,9 @@
 ---@field private _applying boolean
 ---@field private _savedViewModelFov string|nil
 ---@field private _patchedWeapon Weapon|nil
+---@field private _patchedWeaponKind "arc9"|"toolgun"|nil
 ---@field private _originalViewModelFov function|nil
+---@field private _originalWeaponViewModelFov number|nil
 local FpbFovSync = {}
 FpbFovSync.__index = FpbFovSync
 
@@ -25,7 +27,9 @@ function FpbFovSync.new(viewState)
         _applying = false,
         _savedViewModelFov = nil,
         _patchedWeapon = nil,
+        _patchedWeaponKind = nil,
         _originalViewModelFov = nil,
+        _originalWeaponViewModelFov = nil,
     }, FpbFovSync)
 end
 
@@ -67,40 +71,72 @@ end
 
 function FpbFovSync:RestorePatchedWeapon()
     local weapon = self._patchedWeapon
-    if IsValid(weapon) and self._originalViewModelFov then
-        weapon.GetViewModelFOV = self._originalViewModelFov
+    if IsValid(weapon) then
+        if self._patchedWeaponKind == "arc9" and self._originalViewModelFov then
+            weapon.GetViewModelFOV = self._originalViewModelFov
+        elseif self._patchedWeaponKind == "toolgun" then
+            weapon.ViewModelFOV = self._originalWeaponViewModelFov
+        end
     end
 
     self._patchedWeapon = nil
+    self._patchedWeaponKind = nil
     self._originalViewModelFov = nil
+    self._originalWeaponViewModelFov = nil
 end
 
---- ARC9 weapons use their own GetViewModelFOV and do not read the
---- viewmodel_fov convar. Keep their viewmodel pass on the same FOV as the
---- final CalcView result so world-rendered Hands keep the same projection.
+---@return number|nil
+function FpbFovSync:GetDesiredFov()
+    local fov = self._viewState and self._viewState:GetFov()
+    if fov and fov > 0 then return fov end
+    return nil
+end
+
+--- ARC9 weapons use their own GetViewModelFOV and do not read the viewmodel_fov
+--- convar. The Tool Gun inherits weapon_base's SWEP.ViewModelFOV = 62 instead.
+--- Keep both viewmodel passes on the same FOV as the final CalcView result so
+--- world-rendered FpbHands keep the same projection.
 ---@param ply Player|nil
 ---@param enabled boolean
 function FpbFovSync:SyncActiveWeapon(ply, enabled)
     local weapon = enabled and ply and ply:IsValid() and ply:GetActiveWeapon() or nil
-    if not weapon or not weapon:IsValid() or not weapon.ARC9 then
+    if not weapon or not weapon:IsValid() then
         self:RestorePatchedWeapon()
         return
     end
 
-    if weapon == self._patchedWeapon then return end
-    self:RestorePatchedWeapon()
+    local weaponKind
+    if weapon.ARC9 then
+        weaponKind = "arc9"
+    elseif weapon:GetClass() == "gmod_tool" then
+        weaponKind = "toolgun"
+    else
+        self:RestorePatchedWeapon()
+        return
+    end
 
-    local original = weapon and weapon.GetViewModelFOV
-    if type(original) ~= "function" then return end
+    if weapon ~= self._patchedWeapon or weaponKind ~= self._patchedWeaponKind then
+        self:RestorePatchedWeapon()
+        self._patchedWeapon = weapon
+        self._patchedWeaponKind = weaponKind
 
-    self._patchedWeapon = weapon
-    self._originalViewModelFov = original
-    weapon.GetViewModelFOV = function(weaponEntity)
-        local fov = self._viewState and self._viewState:GetFov()
-        if fov and fov > 0 then
-            return fov
+        if weaponKind == "arc9" then
+            local original = weapon.GetViewModelFOV
+            if type(original) ~= "function" then
+                self:RestorePatchedWeapon()
+                return
+            end
+            self._originalViewModelFov = original
+            weapon.GetViewModelFOV = function(weaponEntity)
+                return self:GetDesiredFov() or original(weaponEntity)
+            end
+        else
+            self._originalWeaponViewModelFov = weapon.ViewModelFOV
         end
-        return original(weaponEntity)
+    end
+
+    if weaponKind == "toolgun" then
+        weapon.ViewModelFOV = self:GetDesiredFov() or self._originalWeaponViewModelFov
     end
 end
 

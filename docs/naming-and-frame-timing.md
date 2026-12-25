@@ -87,7 +87,7 @@ gamemode 的对应近/远裁剪距离）。
 | Body 姿势 | `ply` 的同索引骨骼矩阵 |
 | Body 手骨隐藏 | 正常模式：`ManipulateBoneScale(bone, Vector(nan,nan,nan))` 并跳过同步；载具模式：恢复 scale 并同步全部骨骼 |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
-| FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装当前武器的 `GetViewModelFOV()` |
+| FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装 `GetViewModelFOV()`，对 Tool Gun 同步 `weapon.ViewModelFOV` |
 | 客户端 ConVar 定义 | `FpbConfig.ConVars`（`fpb_config.lua`）：名称、默认值、存档、help、范围；统一通过 `FpbConfig.GetConVar(name)` 获取/创建 |
 | 手动 hull 偏移 | `FpbConfig.ConVars` 的 `fpb_hull_offset_x/y/z`（userinfo）+ `shared/fpb_hull_offsets.lua`；每个 Player 的基线保存在 `ply:GetTable()` 的 `fpbHullOffsetBase*` 字段 |
 
@@ -182,11 +182,17 @@ Render Hook Order（主渲染）
 
    `Think` / `CreateMove` 的调用次数由客户端帧循环决定。`FpbBody:Ensure` 与 `FpbHands:Ensure` 都是幂等检查；CreateMove 会更新角度状态，不依赖 CreateMove 在 Think 之后立即执行。当前实现没有在 CreateMove 中创建/销毁实体。
 
-### 4.3 ARC9 viewmodel FOV
+### 4.3 ARC9 与 Tool Gun viewmodel FOV
 
 ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()`。因此仅同步 cvar 时，世界渲染的 `FpbHands` 与 ARC9 原生 viewmodel pass 会使用不同 FOV，画面上表现为稳定偏移。
 
 `FpbFovSync:SyncActiveWeapon` 对当前 ARC9 武器保存并临时包装 `GetViewModelFOV()`，让它返回当前帧 `FpbViewState:GetFov()`（最终 CalcView 的主视图 FOV；腰射时等于 `fov_desired`，ADS 时跟随缩放）。切换武器或 Shutdown 时恢复原函数。
+
+Tool Gun（`gmod_tool`）自身和 tool stool 都没有 viewmodel FOV 设置，它继承 `weapon_base` 的
+`SWEP.ViewModelFOV = 62`，因此同样不跟随 `viewmodel_fov` cvar。当前武器为 `gmod_tool` 时，
+`FpbFovSync:SyncActiveWeapon` 保存并每轮写入 `weapon.ViewModelFOV = viewState:GetFov()`，切换武器
+或 Shutdown 时恢复原值。`lamp_fov` 是灯光 FOV，duplicator 的 `FOV` 是图标相机 FOV，均不参与
+viewmodel FOV 同步。
 
 调试 convar（默认 0，不存档）：
 
