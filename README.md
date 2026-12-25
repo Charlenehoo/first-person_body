@@ -4,7 +4,7 @@
 
 本文档面向外部 Garry's Mod 客户端 addon，说明可以依赖的公共对象、查询方法、hook 事件、实体生命周期和迁移注意点。
 
-项目内部实现与推导规则见 [双模型手骨边界](docs/hand-bone-ssot.md)，时序说明见 [命名与帧时序](docs/naming-and-frame-timing.md)。
+项目内部实现与推导规则见 [双模型手骨边界](docs/hand-bone-ssot.md)，时序说明见 [命名与帧时序](docs/naming-and-frame-timing.md)，历史排查经验见 [踩坑记录](docs/pitfalls.md)。
 
 ## 基本约定
 
