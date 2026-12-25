@@ -2,8 +2,8 @@
 
 本 MOD（First Person Body）工作区: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\2-dev-first-person_body`
 血液模组（GHM PhysBlood，联调目标）: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\steam-blood-GHM PhysBlood (GPU Fluid Blood Pools, Kubelka-Munk PBR & Spatter)-3824094759`
-First Person Body 参考 MOD（Steam 3104967124，当前已禁用）: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\0-disabled\0-steam-framework-First Person Body-3104967124`
-Full Body First Person 旧参考 MOD: `C:\Users\CharleneHoo\Dev\Gmod\Full Body First Person-246697182\916925021437666472_legacy.bin`
+First Person Body 参考 MOD（Steam 3104967124，当前已禁用）: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\00-disabled\0-steam-framework-First Person Body-3104967124`
+Full Body First Person 旧参考 MOD: `C:\Users\CharleneHoo\Dev\Gmod\Full Body First Person-246697182`
 Real Body 参考 MOD: `C:\Users\CharleneHoo\Dev\Gmod\Real Body-3830248447`
 Enhanced Camera 2 载具 yaw lock 参考: `C:\Users\CharleneHoo\Dev\Gmod\Enhanced Camera 2-2203217139`
 ARC9 Weapon Base 源码参考: `C:\Users\CharleneHoo\Dev\Gmod\ARC9 Weapon Base_2910505837`
@@ -39,13 +39,13 @@ Source/GMod 原生放弃了显示身体；参考 First Person Body 通过移动 
 
 ## 参考实现的第一人称取舍
 
-| 实现 | Body 与 Player 的关系 | camPos / shootPos 的关系 | 避免穿模或错位的主要方法 |
-|---|---|---|---|
-| Source / GMod 原生 | 不显示第一人称身体，没有独立 Body | 基本一致 | 放弃显示身体 |
-| 参考 First Person Body | 不严格重合：独立 Body，会移动 Body/偏移方式避免头身遮挡 | 基本保持原生射击语义 | 移动 Body、调整相机与姿态特判、park/NoDraw、阴影副本等 |
-| Full Body First Person | 重合：直接通过 `ShouldDrawLocalPlayer` 绘制 Player 本身 | 不一致：相机放到 Head1 附近（+Up 约 5 units），shootPos 仍原生 | 缩小 Head1 子树隐藏头、移动相机、`fp_nearz`、用相机 trace 命中点解算 aim 并写回 cmd |
-| Real Body | 不严格重合：legs / arms / shadow 是独立的 `ClientsideModel` 副本；默认 `cl_back=14`、`cl_cut=16`，并有独立 pose/IK/偏移 | 不一致：`GetShootPos` 保持原生，但通过 `shootOff` 网络同步和 `EntityFireBullets` 改写有效子弹的 Src/Dir，把开火对齐到相机（最多 40 units、不穿墙） | 多副本分段绘制、custom clip plane、自动相机偏移搜索、IK/自定义姿态、改写 bullet source |
-| 本项目 | 严格重合：Body 与 Player 同模型、同位置、按相同骨骼索引复制姿势；Hands 只承担手部视觉 | 刻意不一致：camOrigin = eyes 附件（可选 forward offset），shootPos = 原生 `ply:EyePos()` | raw 视角预处理 → 相机 origin trace 到准星命中点 → 以真实 `ply:EyePos()` 解算 aim 并写 cmd；不改写子弹源 |
+| 实现                   | Body 与 Player 的关系                                                                                                   | camPos / shootPos 的关系                                                                                                                           | 避免穿模或错位的主要方法                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Source / GMod 原生     | 不显示第一人称身体，没有独立 Body                                                                                       | 基本一致                                                                                                                                           | 放弃显示身体                                                                                            |
+| 参考 First Person Body | 不严格重合：独立 Body，会移动 Body/偏移方式避免头身遮挡                                                                 | 基本保持原生射击语义                                                                                                                               | 移动 Body、调整相机与姿态特判、park/NoDraw、阴影副本等                                                  |
+| Full Body First Person | 重合：直接通过 `ShouldDrawLocalPlayer` 绘制 Player 本身                                                                 | 不一致：相机放到 Head1 附近（+Up 约 5 units），shootPos 仍原生                                                                                     | 缩小 Head1 子树隐藏头、移动相机、`fp_nearz`、用相机 trace 命中点解算 aim 并写回 cmd                     |
+| Real Body              | 不严格重合：legs / arms / shadow 是独立的 `ClientsideModel` 副本；默认 `cl_back=14`、`cl_cut=16`，并有独立 pose/IK/偏移 | 不一致：`GetShootPos` 保持原生，但通过 `shootOff` 网络同步和 `EntityFireBullets` 改写有效子弹的 Src/Dir，把开火对齐到相机（最多 40 units、不穿墙） | 多副本分段绘制、custom clip plane、自动相机偏移搜索、IK/自定义姿态、改写 bullet source                  |
+| 本项目                 | 严格重合：Body 与 Player 同模型、同位置、按相同骨骼索引复制姿势；Hands 只承担手部视觉                                   | 刻意不一致：camOrigin = eyes 附件（可选 forward offset），shootPos = 原生 `ply:EyePos()`                                                           | raw 视角预处理 → 相机 origin trace 到准星命中点 → 以真实 `ply:EyePos()` 解算 aim 并写 cmd；不改写子弹源 |
 
 ## 第一人称仿真原则
 

@@ -44,18 +44,18 @@ if SERVER then
 
         local src = observer:GetShootPos()
         observer:FireBullets({
-            Num        = 1,
-            Src        = src,
-            Dir        = (aimPoint - src):GetNormalized(),
-            Spread     = Vector(0, 0, 0),
-            Tracer     = 1,
+            Num = 1,
+            Src = src,
+            Dir = (aimPoint - src):GetNormalized(),
+            Spread = Vector(0, 0, 0),
+            Tracer = 1,
             TracerName = "Tracer",
-            Attacker   = observer,
-            Inflictor  = observer,
-            Damage     = 4,
-            Force      = 1,
-            AmmoType   = "SMG1",
-            Sound      = "Weapon_SMG1.Single",
+            Attacker = observer,
+            Inflictor = observer,
+            Damage = 24,
+            Force = 1,
+            AmmoType = "SMG1",
+            Sound = "Weapon_SMG1.Single",
         })
     end
 
