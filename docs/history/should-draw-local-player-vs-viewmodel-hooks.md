@@ -2,6 +2,8 @@
 
 日期：2026-12-22
 
+> **历史调研**：本文保留当时对 `ShouldDrawLocalPlayer` 与 viewmodel 绘制链的分析，仍是理解相关 hook 时序的背景资料；它不是当前实现规范。当前实现见 [current-implementation.md](../current-implementation.md)，文档入口见 [文档索引](../README.md)。
+
 ## 问题
 
 本插件在 `ShouldDrawLocalPlayer` hook 中固定返回 `true` 后，`PostDrawViewModel`、`PreDrawViewModel` 等 viewmodel 相关 hook 都不再被调用。

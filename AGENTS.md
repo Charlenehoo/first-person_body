@@ -2,7 +2,7 @@
 
 - 本 MOD（First Person Body）工作区：`C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\first-person_body`
 - GHM PhysBlood 联调 fork：`C:\Users\CharleneHoo\Dev\Gmod-Charlene\GHM-PhysBlood`
-- 引擎源码、API stub、兼容目标、movement 候选和全部其他参考路径统一见 `docs/references.md`。
+- 全部文档入口见 `docs/README.md`；引擎源码、API stub、兼容目标、movement 候选和全部其他参考路径统一见 `docs/references.md`。
 - 本地 addon 同步工具：`C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tools\sync_gmod_addons.py`。它只同步 Workshop `.gma`，不管理本项目的 Git 源码。
 
 ## 项目目标与硬约束

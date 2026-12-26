@@ -2,8 +2,9 @@
 
 日期：2026-12-26
 
-当前 `main` 上的实现已经通过 Garry's Mod runtime 验证。详细设计与取舍见
-[phase-1-body-and-pose.md](phase-1-body-and-pose.md)。
+当前 `main` 上的实现已经通过 Garry's Mod runtime 验证。历史起点见
+[history/phase-1-body-and-pose.md](history/phase-1-body-and-pose.md)；当前取舍见
+[first-person-implementation-decisions.md](first-person-implementation-decisions.md)。
 
 项目定位见 [project-positioning.md](project-positioning.md)：FPB 是个人自用的第一人称体验垂直切片，不是通用 FPB 框架或广泛第三方兼容层。本文记录当前实现行为。
 
@@ -195,7 +196,7 @@ lua/
 
 ## 公开 API
 
-外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](../README.md)。
+外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](public-api.md)。
 
 ```lua
 FirstPersonBody:GetBody()

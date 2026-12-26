@@ -5,7 +5,8 @@
 > **历史文档**：这是 Phase 1 当时的基线快照。文中的“暂不实现”“已知预期现象”以及
 > “第一人称不处理状态抑制/手部/viewmodel 兼容/阴影”等描述已不代表当前 `main`。
 > 已将状态抑制、`FpbHands`、viewmodel 链、手骨拓扑 API 和 Player 自身阴影纳入后续实现。
-> 当前行为请以 [current-implementation.md](current-implementation.md) 和 [README.md](../README.md) 为准。
+> 当前行为请以 [current-implementation.md](../current-implementation.md)、
+> [public-api.md](../public-api.md) 和 [文档索引](../README.md) 为准。
 
 本阶段是对参考 First Person Body（workshop 3104967124）的最小重写，**不复刻它的全部行为**。
 
