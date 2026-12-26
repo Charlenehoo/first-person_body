@@ -63,13 +63,11 @@ function FpbAimCompensation:_SmoothAimAngles(target)
 
     local deltaTime = math.Clamp(FrameTime(), 0, 0.1)
     local alpha = 1 - math.exp(-deltaTime / tau)
-    smoothed.p = smoothed.p + math.AngleDifference(target.p, smoothed.p) * alpha
-    smoothed.y = math.NormalizeAngle(
-        smoothed.y + math.AngleDifference(target.y, smoothed.y) * alpha
-    )
-    smoothed.r = smoothed.r + math.AngleDifference(target.r, smoothed.r) * alpha
+    local nextSmoothed = LerpAngle(alpha, smoothed, target)
+    nextSmoothed.y = math.NormalizeAngle(nextSmoothed.y)
+    self._smoothedAimAngles = nextSmoothed
 
-    return Angle(smoothed)
+    return Angle(nextSmoothed)
 end
 
 --- Adapted from Enhanced ThirdPerson's ThirdpersonEnhanced_CreateMove:
