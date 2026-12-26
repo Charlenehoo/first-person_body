@@ -37,12 +37,35 @@ fpb_disabled 1   -- 完全禁用 First Person Body
 - `FirstPersonBody.Config` / `Config.Enabled` 已移除；启用状态统一由 `fpb_disabled` 决定，
   禁用时按“未安装 FPB”处理（全局对象为 `nil`）。
 
-`fpb_disabled 1` 在启动时就已保存时，除只含定义表的 `fpb_config.lua` 外，FPB 功能模块不会被
-`include`，其他 FPB ConVar 也不会创建；只保留 `fpb_disabled` 本身和用于运行时重新启用的
-change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩家的禁用状态；共享的 hull
-偏移 autorun 仍会加载并挂一个轻量 `Think`，但禁用时不会创建 hull ConVar，还会把已应用的偏移
-恢复为基线。运行中先启用再禁用时，已创建的模块 ConVar 会保留，但不会挂载 FPB 功能 hook，也
-不会创建 Body/Hands 实体。该值保存到客户端配置，测试完后记得设回 `0`。
+`fpb_disabled 1` 在启动时就已保存时，FPB 的运行时／App 功能模块不会被 `include`；仍保留
+`fpb_disabled` 和用于运行时重新启用的 change callback。`fpb_disabled` 带 userinfo 标志，服务器
+可读取该玩家的禁用状态。独立的共享 autorun 仍会加载：
+
+- hull 偏移 autorun 会挂一个轻量 `Think`，但禁用时不会创建 hull ConVar，还会把已应用的偏移恢复
+  为基线。
+- 身体体力 autorun 会加载共享配置并创建 `fpb_stamina_*` ConVar，以便服务端 timer 和双端冲刺门
+  读取配置；但 `fpb_disabled = 1` 时门控不生效，服务端会清空该玩家的私有体力状态并把同步值恢复
+  为满体力／未耗尽。此时 `FpbStamina.IsEnabledFor` 和 `IsExhausted` 返回 `false`。
+
+运行中先启用再禁用时，已创建的模块 ConVar 会保留，但不会挂载 FPB App 的功能 hook，也不会创建
+Body/Hands 实体。该值保存到客户端配置，测试完后记得设回 `0`。
+
+## 第一版体力资源 API
+
+第一版移动资源只维护身体体力，并把耗尽作为禁止冲刺的二值门。范围、服务端权威和完整参数见
+[movement-stamina.md](movement-stamina.md)。
+
+```lua
+FpbStamina.IsEnabledFor(ply) -- 身体体力模块是否对该玩家启用
+FpbStamina.Get(ply)          -- 同步的身体体力值
+FpbStamina.IsExhausted(ply)  -- 当前耗尽锁存；模块未启用时返回 false
+```
+
+- 三个函数在客户端和服务端都可调用；客户端读取的是服务端同步状态。
+- 资源数值在 NW2Float `fpb_stamina`，锁存在 NW2Bool `fpb_stamina_exhausted`。这些是只读观察字段，
+  外部 addon 不应直接写；当前没有设置体力或强制解除耗尽的公共 API。
+- `fpb_disabled = 1` 或 `fpb_stamina_enabled = 0` 时，服务端清掉私有状态并恢复为满体力／未耗尽，
+  `IsEnabledFor`、`IsExhausted` 返回 `false`。
 
 ## 公开对象与方法
 

@@ -60,6 +60,10 @@
   源 Hands 复制完整骨骼矩阵，并手动绘制同一个 FpbHands 实体。刷新期间不调用源 Hands 的
   `SetupBones()`，避免撤销 GCAL 的覆盖；不隐藏、不删除、不重建 FpbHands。原版 VManip Base
   暂未接入这一路径，详见 [known-issues.md](known-issues.md)。
+- **第一版身体体力资源**：服务端以 0.1 秒 timer 维护 `Player.fpbStamina`，只有实际冲刺时消耗；
+  数值与锁存耗尽状态通过 NW2 复制。耗尽后 `FirstPersonBody.StaminaSprintGate` 在客户端与服务端的
+  `StartCommand` 中移除 `IN_SPEED`，恢复到解除阈值才重新允许冲刺。未耗尽时不修改任何移动字段；
+  不写速度、惯性、镜头或枪模。当前范围与参数见 [movement-stamina.md](movement-stamina.md)。
 - **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
   `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
   [known-issues.md](known-issues.md)。当前暂不修复。
@@ -68,8 +72,15 @@
 
 ```text
 lua/
+  autorun/
+    fpb_stamina.lua                -- 身体体力资源入口：服务端逻辑、共享门控与只读 API
   autorun/client/
     first-person_body.lua          -- 入口：include fpb_runtime.lua
+  first_person_body/shared/
+    fpb_stamina_config.lua         -- 体力相关服务端 ConVar
+    fpb_stamina.lua                -- 只读 API 与双端 StartCommand 冲刺门
+  first_person_body/server/
+    fpb_stamina.lua                -- 服务端权威体力计时、阈值锁存与 NW2 同步
   first_person_body/client/
     fpb_runtime.lua                -- 懒加载模块、App 生命周期、hook 注册、fpb_disabled 切换
     fpb_app.lua                    -- App 组合、公开查询 API、帧回调转发、_Shutdown
@@ -159,6 +170,7 @@ lua/
 - `fpb_disabled`：默认 `0`（客户端存档 + userinfo）；设为 `1` 时完全禁用本模块，runtime 立即
   移除全部 FPB 功能 hooks，调用 App 清理 Body/Hands、恢复阴影与 FOV 同步并置空全局对象；设回
   `0` 时重新创建应用并注册 hooks。userinfo 让服务器端的 hull 偏移模块也能读取禁用状态。
+  身体体力模块也会按每个玩家的 `fpb_disabled` 状态清空自身资源并跳过冲刺门。
 - `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-32`–`32`；从当前相机基点沿相机 forward
   移动原点，正数向前、负数向后。`fpb_debug_native_camera_origin` 为 `0` 时基点是 eyes 附件；
   为 `1` 时基点是原生 `ply:EyePos()`，但前向 offset 仍然生效。
@@ -178,6 +190,10 @@ lua/
 - `fpb_vehicle_yawlock_max`：默认 `65`，范围 `5`–`180`；载具 yaw 相对中心的最大允许偏转角。
 - `fpb_log_level`：默认 `warn`；FPB 日志打印等级，可选 `trace`、`debug`、`info`、`warn`、`error`，
   控制日志库是否输出对应级别消息。
+- `fpb_stamina_enabled` / `fpb_stamina_max` / `fpb_stamina_drain` / `fpb_stamina_regen` /
+  `fpb_stamina_regen_delay` / `fpb_stamina_exhaust_at` / `fpb_stamina_resume_at`：带
+  `FCVAR_REPLICATED | FCVAR_ARCHIVE` 的服务端体力 ConVar，默认分别为
+  `1`、`100`、`8`、`6`、`2`、`0`、`15`；逐项说明见 [movement-stamina.md](movement-stamina.md)。
 - `fpb_hull_offset_x` / `fpb_hull_offset_y` / `fpb_hull_offset_z`：默认 `0`，范围 `-64`–`64`，
   客户端存档 + userinfo；手动给站立和蹲姿 `Player:SetHull` mins/maxs 的对应轴加偏移。
   `shared/fpb_hull_offsets.lua` 在客户端修改 `LocalPlayer`，服务器按
@@ -193,10 +209,12 @@ lua/
 - `FirstPersonBody.HullOffsets`（`Think`，双端：应用手动 hull 偏移）
 - `FirstPersonBody.HandBoneVisibilityChanged`（hook.Run：Hands provider / Body 手骨隐藏状态变化）
 - `FirstPersonBody.FirstPersonActiveChanged`（hook.Run：第一人称表示清理/恢复）
+- `FirstPersonBody.StaminaSprintGate`（`StartCommand`，双端：耗尽时移除 `IN_SPEED`）
 
 ## 公开 API
 
-外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](public-api.md)。
+外部 addon 的完整使用说明、事件字段和状态速览见 [对外 API](public-api.md)；体力资源的只读查询见
+[movement-stamina.md](movement-stamina.md)。
 
 ```lua
 FirstPersonBody:GetBody()

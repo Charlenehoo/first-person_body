@@ -19,6 +19,7 @@
 | [first-person-implementation-decisions.md](first-person-implementation-decisions.md) | Body／相机／射击原点为何这样取舍，aim 补偿和 smoothing 的代价 | 当前设计 |
 | [current-implementation.md](current-implementation.md) | 当前 `main` 的模块、生命周期、相机、Body／Hands 和 ConVar | 当前行为 |
 | [public-api.md](public-api.md) | 外部 addon 可用的对象、方法、事件、迁移约束 | 当前对外接口 |
+| [movement-stamina.md](movement-stamina.md) | 第一版移动资源：身体体力、服务端权威、耗尽冲刺门和 ConVar | 实验实现 |
 
 ## 深入实现
 

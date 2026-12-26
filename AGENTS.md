@@ -13,7 +13,7 @@
 - 默认相机基点、瞄准补偿和可选平滑的细节见 `docs/first-person-implementation-decisions.md`。`camPos != shootPos` 是刻意设计；精确补偿是默认，正数 `fpb_aim_smoothing_tau` 只是显式 opt-in 的手感 tradeoff。不修改子弹 `Src`／`Dir` 来迁就相机。
 - 每次 `CalcView` 只有一个最终返回 view，FPB 相机层是当前权威写者。自带相机写者的第三方模组必须关闭其相机，或把能力明确纳入 FPB 管线；`CalcViewModelView` 同理。
 - 同一语义字段只有一个最终所有者。不要删除其它模组的全部 `CreateMove` 钩子，也不要把 raw view preprocessor 改造成全局责任链重放器。
-- 移动与惯性是后续自研的可选模块：真实运动状态归移动控制器，相机反馈归 FPB 相机层，不复用外部移动模组的相机／视角权威。当前尚未实现。
+- 移动与惯性是后续自研的可选模块：真实运动状态归移动控制器，相机反馈归 FPB 相机层，不复用外部移动模组的相机／视角权威。当前只实现了第一版身体体力资源与耗尽禁止冲刺门（见 `docs/movement-stamina.md`），惯性、其它移动限制和相机反馈尚未实现。
 - 第三方兼容按实际使用的模组逐个讨论，不作为默认承诺。当前状态与未解决边界见 `docs/known-issues.md`。
 
 ## 提交规范

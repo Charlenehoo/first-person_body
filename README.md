@@ -10,6 +10,7 @@ FPB 是个人自用的 Garry's Mod 第一人称体验垂直切片，服务于我
 - 相机原点与射击原点分离时的准星命中点瞄准补偿；默认精确，可选 aim angle 一阶平滑。
 - Body／Hands 生命周期、手骨拓扑查询与可见性事件，供 GHM PhysBlood 等本机 addon 使用。
 - 统一的世界／viewmodel FOV、ARC9 viewmodel 修正，以及 GCAL 手部动画的同帧刷新。
+- 可选的服务端权威身体体力资源：耗尽时只禁止冲刺，不改变速度、惯性、镜头或枪模。
 - 针对实际本地模组栈的诊断开关和已知边界记录。
 
 ## 当前边界
@@ -27,6 +28,7 @@ FPB 是个人自用的 Garry's Mod 第一人称体验垂直切片，服务于我
 | `fpb_eye_origin_forward_offset` | `0` | 从当前相机基点沿相机前向偏移，范围 -32–32 |
 | `fpb_debug_native_camera_origin` | `0` | 设为 `1` 时改用 `ply:EyePos()` 基点，前向 offset 仍生效 |
 | `fpb_aim_smoothing_tau` | `0` | 0 保持精确补偿；正数启用 aim angle 一阶平滑，范围 0–0.25 秒，会带来真实射击延迟 |
+| `fpb_stamina_enabled` | `1` | 启用身体体力与耗尽禁止冲刺；详细参数见[身体体力文档](docs/movement-stamina.md) |
 
 ## 文档入口
 
@@ -37,6 +39,7 @@ FPB 是个人自用的 Garry's Mod 第一人称体验垂直切片，服务于我
 - 当前代码到底怎样工作：[当前实现要点](docs/current-implementation.md)
 - 供 GHM PhysBlood 等使用的公共接口：[对外 API](docs/public-api.md)
 - 已知问题和暂不支持的边界：[known-issues.md](docs/known-issues.md)
+- 第一版移动资源（身体体力与冲刺门）：[movement-stamina.md](docs/movement-stamina.md)
 - 本机参考源码与 movement 候选：[references.md](docs/references.md)
 
 ## 开发约定
