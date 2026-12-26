@@ -202,6 +202,18 @@ Render Hook Order（主渲染）
 
    `Think` / `CreateMove` 的调用次数由客户端帧循环决定。`FpbBody:Ensure` 与 `FpbHands:Ensure` 都是幂等检查；CreateMove 会更新角度状态，不依赖 CreateMove 在 Think 之后立即执行。当前实现没有在 CreateMove 中创建/销毁实体。
 
+5. **可选的 aim angle 一阶平滑**
+
+   `fpb_aim_smoothing_tau` 默认 `0`，此时 `FpbAimCompensation` 仍直接把由命中点解算出的
+   `aimAngles` 写入 cmd，代码路径与旧行为一致。设为正数（范围 `0`–`0.25` 秒）时，只对写入 cmd
+   的 aim angles 做 `alpha = 1 - exp(-dt / tau)` 的一阶低通，`_cameraAngles` 仍由 raw cmd 与
+   `_lastAimAngles` 的差分更新，`_smoothedAimAngles` 单独保存输出状态。
+
+   必须把实际写入 cmd 的平滑结果记为下一 tick 的 `_lastAimAngles`。如果仍记录未平滑的目标角，
+   下一 tick 的 raw 差分就会把平滑剩余误差当成鼠标增量并累加进 `_cameraAngles`。该选项能让
+   NPC 轮廓处的 aim 跳变和 ARC9 viewmodel 摇摆变缓，但快速甩枪时真实射击方向会滞后于屏幕中心；
+   它不是只影响枪模的视觉平滑。
+
 ### 4.3 ARC9 与 Tool Gun viewmodel FOV
 
 ARC9 不读取 `viewmodel_fov` cvar，而是自己实现 `SWEP:GetViewModelFOV()`。因此仅同步 cvar 时，世界渲染的 `FpbHands` 与 ARC9 原生 viewmodel pass 会使用不同 FOV，画面上表现为稳定偏移。

@@ -1,9 +1,13 @@
 ---@class FpbAimCompensation
 ---@field private _cameraAngles Angle|nil
 ---@field private _lastAimAngles Angle|nil
+---@field private _smoothedAimAngles Angle|nil
 ---@field private _viewState FpbViewState
 local FpbAimCompensation = {}
 FpbAimCompensation.__index = FpbAimCompensation
+
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local aimSmoothingTauConVar = FpbConfig.GetConVar("fpb_aim_smoothing_tau")
 
 local TRACE_DISTANCE = 100000
 
@@ -13,6 +17,7 @@ function FpbAimCompensation.new(viewState)
     return setmetatable({
         _cameraAngles = nil,
         _lastAimAngles = nil,
+        _smoothedAimAngles = nil,
         _viewState = viewState,
     }, FpbAimCompensation)
 end
@@ -20,12 +25,51 @@ end
 function FpbAimCompensation:Reset()
     self._cameraAngles = nil
     self._lastAimAngles = nil
+    self._smoothedAimAngles = nil
 end
 
 ---@param fallback Angle
 ---@return Angle
 function FpbAimCompensation:GetCameraAngles(fallback)
     return self._cameraAngles and Angle(self._cameraAngles) or fallback
+end
+
+---@return number
+local function GetAimSmoothingTau()
+    local tau = aimSmoothingTauConVar:GetFloat()
+    if not (tau > 0) then return 0 end
+    return math.min(tau, aimSmoothingTauConVar:GetMax())
+end
+
+--- Optional first-order low-pass for the aim angles written to cmd. The
+--- smoothed output is separate from cameraAngles so filtering never delays the
+--- camera. The caller must store the returned angle as the next raw-delta
+--- baseline; storing the unsmoothed target instead would leak the remaining
+--- correction into the camera angles as fake mouse input.
+---@param target Angle
+---@return Angle
+function FpbAimCompensation:_SmoothAimAngles(target)
+    local tau = GetAimSmoothingTau()
+    if tau <= 0 then
+        self._smoothedAimAngles = nil
+        return target
+    end
+
+    local smoothed = self._smoothedAimAngles
+    if not smoothed then
+        self._smoothedAimAngles = Angle(target)
+        return Angle(target)
+    end
+
+    local deltaTime = math.Clamp(FrameTime(), 0, 0.1)
+    local alpha = 1 - math.exp(-deltaTime / tau)
+    smoothed.p = smoothed.p + math.AngleDifference(target.p, smoothed.p) * alpha
+    smoothed.y = math.NormalizeAngle(
+        smoothed.y + math.AngleDifference(target.y, smoothed.y) * alpha
+    )
+    smoothed.r = smoothed.r + math.AngleDifference(target.r, smoothed.r) * alpha
+
+    return Angle(smoothed)
 end
 
 --- Adapted from Enhanced ThirdPerson's ThirdpersonEnhanced_CreateMove:
@@ -47,6 +91,7 @@ function FpbAimCompensation:OnCreateMove(cmd)
         lastAimAngles = Angle(rawAngles)
         self._cameraAngles = cameraAngles
         self._lastAimAngles = lastAimAngles
+        self._smoothedAimAngles = nil
     end
 
     cameraAngles.y = cameraAngles.y
@@ -68,8 +113,9 @@ function FpbAimCompensation:OnCreateMove(cmd)
     local aimAngles = (tr.HitPos - ply:EyePos()):Angle()
     aimAngles = Angle(aimAngles.p, aimAngles.y, 0)
 
-    cmd:SetViewAngles(aimAngles)
-    self._lastAimAngles = Angle(aimAngles)
+    local outputAimAngles = self:_SmoothAimAngles(aimAngles)
+    cmd:SetViewAngles(outputAimAngles)
+    self._lastAimAngles = Angle(outputAimAngles)
 end
 
 return FpbAimCompensation
