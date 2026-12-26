@@ -1,17 +1,47 @@
 ## 关键目录
 
-本 MOD（First Person Body）工作区: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\2-dev-first-person_body`
-血液模组（GHM PhysBlood，联调目标）: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\steam-blood-GHM PhysBlood (GPU Fluid Blood Pools, Kubelka-Munk PBR & Spatter)-3824094759`
-First Person Body 参考 MOD（Steam 3104967124，当前已禁用）: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\00-disabled\0-steam-framework-First Person Body-3104967124`
-Full Body First Person 旧参考 MOD: `C:\Users\CharleneHoo\Dev\Gmod\Full Body First Person-246697182`
-Real Body 参考 MOD: `C:\Users\CharleneHoo\Dev\Gmod\Real Body-3830248447`
-Enhanced Camera 2 载具 yaw lock 参考: `C:\Users\CharleneHoo\Dev\Gmod\Enhanced Camera 2-2203217139`
-ARC9 Weapon Base 源码参考: `C:\Users\CharleneHoo\Dev\Gmod\ARC9 Weapon Base_2910505837`
-Enhanced ThirdPerson 瞄准补偿参考: `C:\Users\CharleneHoo\Dev\Gmod\Enhanced ThirdPerson-2593095865\lua`
-Source 行为参考: `C:\Users\CharleneHoo\Dev\Gmod-reference\source-sdk-2013`
-GarrysMod 行为参考: `C:\Users\CharleneHoo\Dev\Gmod-reference\garrysmod`
-GarrysMod API Stub: `C:\Users\CharleneHoo\Dev\Gmod-reference\2026-11-22_19-12-58.lua`, 注意, 虽然它以 `.lua` 结尾, 但是它是一个文件夹
-GarrysMod 安装目录: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod`
+### 我的代码
+
+- 本 MOD（First Person Body）工作区: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\first-person_body`
+- 血液模组（GHM PhysBlood，联调目标）: `C:\Users\CharleneHoo\Dev\Gmod-Charlene\GHM-PhysBlood`, 注意, 这是我 fork 的别人的项目, 其中有几个 `fpb` 开头的分支是我为 `GHM-PhysBlood` 做的关于本 MOD 作的适配
+
+```
+PS C:\Users\CharleneHoo\Dev\Gmod-Charlene\GHM-PhysBlood> git remote -v
+mine    https://github.com/Charlenehoo/GHM-PhysBlood.git (fetch)
+mine    https://github.com/Charlenehoo/GHM-PhysBlood.git (push)
+origin  https://github.com/ky1001/GHM-PhysBlood.git (fetch)
+origin  no_push (push)
+PS C:\Users\CharleneHoo\Dev\Gmod-Charlene\GHM-PhysBlood> git branch -a
+  fpb/compat-v2.1.17
+  fpb/compat-v2.1.3
+* fpb/exp-resolved-hit-v2.1.17
+  main
+  remotes/mine/fpb/compat-v2.1.17
+  remotes/mine/fpb/compat-v2.1.3
+  remotes/mine/fpb/exp-resolved-hit-v2.1.17
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+```
+
+### 官方参考
+
+- Source 行为参考: `C:\Users\CharleneHoo\Dev\Gmod-reference\source-sdk-2013`
+- GarrysMod 行为参考: `C:\Users\CharleneHoo\Dev\Gmod-reference\garrysmod`
+- GarrysMod API Stub: `C:\Users\CharleneHoo\Dev\Gmod-reference\2026-11-22_19-12-58.lua`, 注意, 虽然它以 `.lua` 结尾, 但是它是一个文件夹
+- GarrysMod 安装目录: `C:\Users\CharleneHoo\SteamLibrary\steamapps\common\GarrysMod`
+
+### 其他 FPB 实现参考
+
+- Enhanced ThirdPerson (参考了 camPos 与 shootPos 不一致时如何瞄准补偿): `C:\Users\CharleneHoo\Dev\Gmod\Enhanced ThirdPerson-2593095865\lua`
+- First Person Body (参考了如何创建第一人称身体并同步动作): `C:\Users\CharleneHoo\Dev\Gmod\First Person Body-3104967124`
+- Full Body First Person (未参考, FYI): `C:\Users\CharleneHoo\Dev\Gmod\Full Body First Person-246697182`
+- Real Body (未参考, FYI): `C:\Users\CharleneHoo\Dev\Gmod\Real Body-3830248447`
+- Enhanced Camera 2 (参考了载具 yaw lock): `C:\Users\CharleneHoo\Dev\Gmod\Enhanced Camera 2-2203217139`
+
+### 其他兼容目标
+
+- ARC9 Weapon Base 源码参考: `C:\Users\CharleneHoo\Dev\Gmod\ARC9 Weapon Base_2910505837`
+- 手部动画: `C:\Users\CharleneHoo\Dev\Gmod\Garry's Mod Compliant Armature Layer-3727245204`
 
 ## 项目目标
 
