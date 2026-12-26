@@ -96,5 +96,6 @@ cmd view angles / 鼠标观察输入 / 平滑后的 aim angles  → FPB
 - 项目名、目录 `first-person_body`、全局对象 `FirstPersonBody`、hook／事件前缀 `FirstPersonBody.*` 和内部类 `Fpb*` 暂时保留，不为了定位调整做大规模重命名。
 - 本文是定位与架构边界的单一说明。
 - [current-implementation.md](current-implementation.md) 记录当前实现行为；[naming-and-frame-timing.md](naming-and-frame-timing.md) 记录数据和时序约定；[known-issues.md](known-issues.md) 记录未解决或暂不支持的边界。
+- [first-person-implementation-decisions.md](first-person-implementation-decisions.md) 记录第一人称实现取舍、对照表与瞄准补偿公式；[references.md](references.md) 集中列出本机参考路径和 movement 候选。
 - `docs/phase-1-*` 等文档是历史阶段记录，不要求逐句符合当前定位。
 - `v0.3.0` 是定位调整之前的封版基线；之后的文档和代码实验可以围绕本文调整，但不应把 tag 对应的行为说成已经改变。

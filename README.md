@@ -6,7 +6,7 @@ FPB 是个人自用的 Garry's Mod 第一人称体验垂直切片，服务于本
 
 本文档面向本机生态中与 FPB 配合的客户端 addon（例如 GHM PhysBlood），说明可以依赖的公共对象、查询方法、hook 事件、实体生命周期和迁移注意点。这些接口不是面向整个 Workshop 的稳定公共 API 承诺。
 
-项目内部实现与推导规则见 [双模型手骨边界](docs/hand-bone-ssot.md)，时序说明见 [命名与帧时序](docs/naming-and-frame-timing.md)，历史排查经验见 [踩坑记录](docs/pitfalls.md)。
+项目内部实现与推导规则见 [双模型手骨边界](docs/hand-bone-ssot.md)，时序说明见 [命名与帧时序](docs/naming-and-frame-timing.md)，历史排查经验见 [踩坑记录](docs/pitfalls.md)。参考源码与本机路径集中在 [参考资料](docs/references.md)。
 
 ## 基本约定
 
