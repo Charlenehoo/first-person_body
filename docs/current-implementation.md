@@ -1,6 +1,6 @@
 # First Person Body 当前实现要点
 
-日期：2026-12-23
+日期：2026-12-26
 
 当前 `main` 上的实现已经通过 Garry's Mod runtime 验证。详细设计与取舍见
 [phase-1-body-and-pose.md](phase-1-body-and-pose.md)。
@@ -51,6 +51,12 @@
   模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
   `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
   对称性校验只比较 ValveBiped 标准动画骨。
+- **FpbHands 绘制时机**：平时仍由 DrawWorld 自动绘制，`BuildBonePositions` 显式读取源 Hands 的当前
+  姿势。检测到 GCAL 有非 `legs` 活动轨道，且当前武器最近一帧走过 `PostDrawPlayerHands` 时，
+  `FpbHands:PrepareDraw` 会取消该帧的自动绘制；`PostDrawPlayerHands` 回调随后从 GCAL 已更新完成的
+  源 Hands 复制完整骨骼矩阵，并手动绘制同一个 FpbHands 实体。刷新期间不调用源 Hands 的
+  `SetupBones()`，避免撤销 GCAL 的覆盖；不隐藏、不删除、不重建 FpbHands。原版 VManip Base
+  暂未接入这一路径，详见 [known-issues.md](known-issues.md)。
 - **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
   `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
   [known-issues.md](known-issues.md)。当前暂不修复。

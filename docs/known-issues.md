@@ -1,6 +1,25 @@
 # 已知问题
 
-日期：2026-12-24
+日期：2026-12-26
+
+## 原版 VManip Base 尚未接入 FpbHands 的延后刷新
+
+状态：**暂不兼容**（目前只处理 GCAL 活动轨道）。
+
+GCAL 原生动画，以及通过 GCAL 的 `VManip` 兼容 API 播放的旧动画，都登记在
+`GCAL.ActiveTracks`，已经能触发 FpbHands 在 `PostDrawPlayerHands` 中从最终源 Hands
+重新取姿势并绘制。但单独安装的原版 VManip Base 不使用该轨道表：它的活动状态是
+`VManip.VMGesture`，并在自己的 `PostDrawViewModel` 钩子里直接改写 viewmodel 的左臂骨。
+
+当前 `FpbHands:PrepareDraw` 只检查 `GCAL.ActiveTracks`。因此原版 VManip Base 动画期间，
+FpbHands 仍走 DrawWorld 自动绘制，会保留动画开始前的旧姿势，表现为 FpbHands 与原生
+hands 不同步。这个问题不影响 GCAL。
+
+后续若要兼容原版 VManip Base，应把动画活动检测扩展为
+`GCAL.ActiveTracks`（排除 `legs`）或 `VManip:IsActive()`；不能用
+`VManip:IsActive()` 取代 GCAL 检查，因为 GCAL 提供的兼容方法只反映
+`legacy_left_arm`，看不到 GCAL 原生轨道。`VMLegs` 只驱动腿部，不需要检测。
+检测到活动后仍复用同一套延后绘制和源 hands 刷新逻辑，不需要第二套实现。
 
 ## 只有 Hands 模型变化时，Body 手骨可见性缓存不会失效
 

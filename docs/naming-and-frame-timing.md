@@ -1,6 +1,6 @@
 # Fpb 命名约定与每帧数据时序
 
-日期：2026-12-23
+日期：2026-12-26
 
 本文记录重构后的命名约定、SSOT 边界，以及各 hook 在单帧内的数据读取/写入时机。
 
@@ -146,7 +146,8 @@ Render Hook Order（主渲染）
 | `GM:CalcView` | `_cameraAngles`、`FpbCameraOrigin`、引擎原始 `origin` | 当前帧 `FpbViewState` |
 | `GM:CalcViewModelView` | 当前帧 `FpbViewState.origin`、引擎 `eyePos/oldEyePos` | viewmodel 位置返回值（交给 GM 链） |
 | `GM:RenderScene` | `origin/angles`（实际渲染视图）、`Player:GetHands()` | Body entity transform、Hands entity transform |
-| DrawWorld / BuildBonePositions | player 骨骼、`Player:GetHands()` 骨骼 | Body/Hands ClientProp 的骨骼矩阵 |
+| DrawWorld / BuildBonePositions | player 骨骼、`Player:GetHands()` 骨骼 | Body/Hands ClientProp 的骨骼矩阵；普通情况下的 FpbHands 姿势 |
+| PostDrawPlayerHands（仅 GCAL 活动时） | 源 `Player:GetHands()` 已完成本帧动画的骨骼矩阵 | 同一个 FpbHands 的姿势，并手动绘制一次 |
 | 下一帧 `CreateMove` | 上一个 `GM:CalcView` 写入的 `FpbViewState` | 下一轮 aim 计算 |
 
 ## 4. 检查后的时序结论与风险
@@ -168,11 +169,24 @@ Render Hook Order（主渲染）
 
    但 `FpbRepresentation:SyncBody` / `SyncHands`（由 `App:_SyncBody` / `App:_SyncHands` 委托）仍在 `RenderScene` 中执行。若其他渲染流程在主场景绘制前调用 `render.RenderView`，Body/Hands 的 transform 可能被额外视图的 origin/angles 覆盖。这是现有代码仍存在的时序风险，后续如果要支持 render target / 镜子 / 监视器应增加“主视图判定”或把 `SyncBody` 从 `RenderScene` 移到只针对主视图的阶段。
 
-2. **Hands 的取姿势早于原生 hands 绘制**
+2. **FpbHands 的取姿势时机与 GCAL 延后刷新**
 
-   `FpbHands` 是 DrawWorld 阶段的 ClientProp，`BuildBonePositions` 会在世界绘制期间执行；原生 viewmodel hands 则在后面的 `PreDrawViewModel` / `PreDrawPlayerHands` 阶段绘制。
+   普通情况下，`FpbHands` 仍是在 DrawWorld 阶段绘制的 ClientProp，`BuildBonePositions` 会显式调用
+   源 `Player:GetHands():SetupBones()`，在原生 hands 绘制之前主动取得当前姿势。原生 hands 和 GCAL
+   则在后面的 viewmodel／hands 阶段绘制，其中 GCAL 还会用 `SetBoneMatrix` 改写 VM 或源 hands 的骨骼。
 
-   当前 `FpbHands:_BuildBonePositions` 会显式调用源 `Player:GetHands():SetupBones()`，因此在世界绘制阶段强制读取源 hands 的骨骼，而不是等待原生 viewmodel draw。这个时序已通过运行时测试，但它不是“读取同一帧最终 viewmodel draw 后的骨骼”，快速动画下仍可能出现一帧差异。
+   为了处理这种晚写入，`FpbHands:PrepareDraw` 在检测到 GCAL 有非 `legs` 的活动轨道、且当前武器
+   最近一帧走过 `PostDrawPlayerHands` 时，会取消该帧的 DrawWorld 自动绘制。
+   `App:_DrawHandsAfterPlayerHands` → `FpbHands:DrawAfterPlayerHands` 随后在原生 hands 绘制之后，
+   从源 hands 的当前缓存复制完整 `VMatrix`（不调用 `source:SetupBones()`），并手动绘制同一个
+   FpbHands。这样普通的 DrawWorld 路径不变，GCAL 动画帧则在同帧取得最终姿势，不需要延后一帧，
+   也不隐藏或重建血液模组引用的 FpbHands 实体。
+
+   这个 GCAL 路径只在当前武器确认走过 `PostDrawPlayerHands` 时启用；其他武器仍走原来的自动绘制。
+   它依赖 GCAL 当前实现的 `GCAL.ActiveTracks` 活动状态，以及原生 hands 的
+   `PostDrawPlayerHands` 绘制路径。原版 VManip Base 没有 `GCAL.ActiveTracks`，尚未接入，详见
+   [known-issues.md](known-issues.md)。若其他模组在本项目的 `PostDrawPlayerHands` 回调之后才
+   修改源 hands，仍可能取到较早的姿势；当前兼容范围不包含这种同事件后置写入者。
 
 3. **`render.RenderView` 可能触发额外渲染 hooks**
 
