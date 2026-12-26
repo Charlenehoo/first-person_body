@@ -45,27 +45,27 @@ PS C:\Users\CharleneHoo\Dev\Gmod-Charlene\GHM-PhysBlood> git branch -a
 
 ## 项目目标
 
-本项目是对 First Person Body（第一人称身体）的一个针对性实现，用于解决第一人称显示身体时的经典“不可能三角”：
+本项目是**个人自用的 Garry's Mod 第一人称体验垂直切片**，服务于本人的本地模组栈。它不以通用 First Person Body 库或广泛的第三方兼容为目标。完整定位见 `docs/project-positioning.md`。
 
-- 显示身体
-- 保持 Player 与 Body 骨架/世界位置重合
-- 保持 camPos 与 shootPos 一致
-
-Source/GMod 原生放弃了显示身体；参考 First Person Body 通过移动 Body 等方式放弃了 Player 与 Body 的严格重合；本项目选择保留 Player/Body 重合与血液等世界空间效果的真实位置，放弃 `camPos == shootPos`，并通过瞄准补偿绕开这一限制。
+“First Person Body”是沿用下来的名称。当前目标是让可见身体与手部、相机与瞄准、武器/viewmodel 表现、世界空间效果，以及后续自研的移动与手感协同工作。身体显示和几何正确性仍是基础，但不再是唯一的产品目标。
 
 核心目标：
 
-- 为 LocalPlayer 提供与玩家同模型、同骨骼姿势的客户端 Body，避免为了相机避让头/身而移动 Body，导致血液、贴花等世界空间效果与玩家或可见身体错位。
-- 相机原点使用 `eyes` 附件叠加 forward offset；射击原点仍使用真实的 `ply:EyePos()`，允许 `camPos != shootPos`。
+- 为 LocalPlayer 提供与玩家同模型、同骨骼姿势的客户端 Body，保持 Player/Body 重合；为避免相机穿模不整体移动 Body，避免血液、贴花等世界空间效果与玩家或可见身体错位。
+- 相机默认从 `eyes` 附件叠加 forward offset 出发，射击原点仍使用真实的 `ply:EyePos()`，允许 `camPos != shootPos`。`fpb_debug_native_camera_origin` 可把基点改为 `EyePos()` 作为调试／手感对比。
 - 在 CreateMove 中从相机原点追踪到相机准星命中点，再以 `ply:EyePos()` 为射击原点解算 aim angle 并写入 cmd，使实际弹道与准星看到的目标一致；该方案的灵感来自 Enhanced ThirdPerson。
+- 精确补偿是默认行为；可选的 `fpb_aim_smoothing_tau` 是显式、可调的视觉稳定性与射击延迟 tradeoff，不能悄悄替换默认语义。
 - 通过手骨边界、FpbBody/FpbHands 生命周期、可见性事件和公共 API，使血液等外部消费者能够把效果映射到真实的可视实体和骨骼上，而不是显示在半空。
 - 参考 First Person Body 仅作为身体显示、骨骼同步和兼容逻辑的参考；Enhanced ThirdPerson 仅作为 hitpos 瞄准补偿的参考。项目不要求逐行复刻参考 MOD，也不移植与当前取舍冲突的历史特判。
-- 分阶段补齐次要逻辑（状态抑制、身体视觉状态、阴影、手部/第三方兼容等），但不得在未明确讨论的情况下牺牲核心取舍：身体与 Player 对齐、世界空间命中位置真实、camPos/shootPos 有意分离。
+- 后续移动与惯性功能是自研的可选模块：移动控制器拥有真实运动状态，FPB 相机层拥有最终相机与瞄准视角；不以外部移动模组作为权威，不强行拆成独立可插拔 addon。
 
 决策约束：
 
 - `camPos != shootPos` 是本项目的刻意设计，不能用“SSOT 统一”为理由强行合并。
 - 任何要移动 Body、修改相机原点或改变射击原点语义的方案，都必须先说明它如何影响“血液不悬空”和 Player/Body 对齐。
+- 每次 CalcView 只有一个最终返回 view，FPB 相机层是当前权威写者；其它自带相机写者必须关闭或纳入 FPB 相机管线，不能依赖不确定的 hook 顺序叠加。
+- 同一语义字段只有一个最终所有者。不要为了建立权威而删除其它模组的全部 CreateMove hooks，也不要把 raw view preprocessor 变成全局钩子重放器。
+- 第三方兼容是按实际使用的模组逐个讨论的适配，不是默认承诺；不要为了抽象通用性牺牲当前本地栈的体验或扩大范围。
 
 ## 参考实现的第一人称取舍
 
@@ -75,13 +75,13 @@ Source/GMod 原生放弃了显示身体；参考 First Person Body 通过移动 
 | 参考 First Person Body | 不严格重合：独立 Body，会移动 Body/偏移方式避免头身遮挡                                                                 | 基本保持原生射击语义                                                                                                                               | 移动 Body、调整相机与姿态特判、park/NoDraw、阴影副本等                                                  |
 | Full Body First Person | 重合：直接通过 `ShouldDrawLocalPlayer` 绘制 Player 本身                                                                 | 不一致：相机放到 Head1 附近（+Up 约 5 units），shootPos 仍原生                                                                                     | 缩小 Head1 子树隐藏头、移动相机、`fp_nearz`、用相机 trace 命中点解算 aim 并写回 cmd                     |
 | Real Body              | 不严格重合：legs / arms / shadow 是独立的 `ClientsideModel` 副本；默认 `cl_back=14`、`cl_cut=16`，并有独立 pose/IK/偏移 | 不一致：`GetShootPos` 保持原生，但通过 `shootOff` 网络同步和 `EntityFireBullets` 改写有效子弹的 Src/Dir，把开火对齐到相机（最多 40 units、不穿墙） | 多副本分段绘制、custom clip plane、自动相机偏移搜索、IK/自定义姿态、改写 bullet source                  |
-| 本项目                 | 严格重合：Body 与 Player 同模型、同位置、按相同骨骼索引复制姿势；Hands 只承担手部视觉                                   | 刻意不一致：camOrigin = eyes 附件（可选 forward offset），shootPos = 原生 `ply:EyePos()`                                                           | raw 视角预处理 → 相机 origin trace 到准星命中点 → 以真实 `ply:EyePos()` 解算 aim 并写 cmd；不改写子弹源 |
+| 本项目                 | 严格重合：Body 与 Player 同模型、同位置、按相同骨骼索引复制姿势；Hands 只承担手部视觉                                   | 刻意不一致：camOrigin 默认是 eyes 附件加 forward offset，可用 debug 开关改用 EyePos 基点；shootPos = 原生 `ply:EyePos()`                           | raw 视角预处理 → 相机 origin trace 到准星命中点 → 以真实 `ply:EyePos()` 解算 aim 并写 cmd；不改写子弹源；可选 aim smoothing |
 
 ## 第一人称仿真原则
 
 本项目**明确不采用 Real Body 的修改子弹源/修改 shootPos 的方法**。优先级如下：
 
-1. 现实中人通过眼睛看：`camOrigin` 位于 `eyes` 附件（可加可选 forward offset）。
+1. 现实中人通过眼睛看：`camOrigin` 默认位于 `eyes` 附件（可加可选 forward offset）；`fpb_debug_native_camera_origin` 用于比较 `EyePos()` 基点。
 2. 现实中子弹从枪口/玩家真实射击位置出去：不修改子弹的 `Src`、`Dir` 或 `shootPos` 来迁就相机；接受“眼睛能看见，但枪线被挡住”的情况。
 3. 现实中身体就在身体处：Body 与 Player 同模型、同位置、同姿势重合；不为避穿模整体后移 Body 或改拆成多个渲染副本（手部由 FpbHands 单独提供视觉是既有设计）。
 4. 现实中人只有一种 FOV：世界、viewmodel、武器框架（含 ARC9）的 FOV 必须统一。
@@ -96,6 +96,8 @@ Source/GMod 原生放弃了显示身体；参考 First Person Body 通过移动 
 ```
 
 不是移动子弹起点或改写子弹方向。载具中的 raw yaw clamp 在 AimCompensation 之前，只处理 raw 输入。
+
+`fpb_aim_smoothing_tau` 默认 `0`，保持精确补偿；正数只平滑写入 cmd 的最终 aim angles，会引入真实的快速转动射击滞后，因此只能作为显式 opt-in 手感选项。
 
 ## 提交规范
 

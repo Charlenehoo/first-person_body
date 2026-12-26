@@ -5,7 +5,9 @@
 当前 `main` 上的实现已经通过 Garry's Mod runtime 验证。详细设计与取舍见
 [phase-1-body-and-pose.md](phase-1-body-and-pose.md)。
 
-## MVP 结论
+项目定位见 [project-positioning.md](project-positioning.md)：FPB 是个人自用的第一人称体验垂直切片，不是通用 FPB 框架或广泛第三方兼容层。本文记录当前实现行为。
+
+## 当前结论
 
 - **移动相机 + 隐藏 Body 头部**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale
   隐藏；驾车时恢复并显示 Body 手臂（见下）。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并
@@ -22,7 +24,7 @@
 - **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆，也不让
   Body/Hands prop 自己投阴影。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
   `cl_drawownshadow` 设为 1，让本地 Player 自己绘制阴影；离开 active 或 Shutdown 时恢复此前值。
-- **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
+- **`CalcView` 原点与原始 `EyePos` 不同**：射击方向由 `FpbAimCompensation` 在 CreateMove 中按相机准星命中点实时解算并写入 cmd；默认精确补偿，`fpb_aim_smoothing_tau` 可选平滑，`fpb_debug_native_camera_origin` 可比较 `EyePos()` 基点。
 - **基础状态抑制**：`App:IsFirstPersonActive` 在死亡、观察者、布娃娃或第三人称时关闭
   Body/Hands/相机/瞄准/FOV 同步；抑制时 Body 与 Hands 会被清理，并在同一帧的 RenderScene
   阶段先设置 `NoDraw`。

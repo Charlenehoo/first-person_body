@@ -1,8 +1,10 @@
-# FirstPersonBody 对外 API
+# FirstPersonBody：项目说明与对外 API
 
-日期：2026-12-24
+日期：2026-12-26
 
-本文档面向外部 Garry's Mod 客户端 addon，说明可以依赖的公共对象、查询方法、hook 事件、实体生命周期和迁移注意点。
+FPB 是个人自用的 Garry's Mod 第一人称体验垂直切片，服务于本人的本地模组栈。它协同设计第一人称身体／手部、相机与瞄准、武器／viewmodel 表现和世界空间效果；目标不是通用 FPB 框架或广泛的第三方兼容。完整定位与架构边界见 [项目定位](docs/project-positioning.md)。
+
+本文档面向本机生态中与 FPB 配合的客户端 addon（例如 GHM PhysBlood），说明可以依赖的公共对象、查询方法、hook 事件、实体生命周期和迁移注意点。这些接口不是面向整个 Workshop 的稳定公共 API 承诺。
 
 项目内部实现与推导规则见 [双模型手骨边界](docs/hand-bone-ssot.md)，时序说明见 [命名与帧时序](docs/naming-and-frame-timing.md)，历史排查经验见 [踩坑记录](docs/pitfalls.md)。
 
@@ -169,7 +171,9 @@ Hands 模型第一次成功创建并分析后，缓存会保留；即使之后�
 
 | ConVar | 默认值 | 说明 |
 |---|---|---|
-| `fpb_eye_origin_forward_offset` | `0` | 沿相机 forward 移动相机原点的距离，范围 -16–16；负数表示反方向偏移，0 不使用偏移 |
+| `fpb_eye_origin_forward_offset` | `0` | 从当前相机基点沿相机 forward 移动原点的距离，范围 -32–32；负数表示反方向偏移，0 不使用偏移 |
+| `fpb_debug_native_camera_origin` | `0` | 设为 `1` 时把相机基点从 eyes 附件改为 `ply:EyePos()`，前向 offset 仍生效；默认 `0` 保持 eyes 附件基点 |
+| `fpb_aim_smoothing_tau` | `0` | 可选 aim angle 一阶平滑的时间常数（秒），范围 0–0.25；`0` 保持精确补偿，正数会让高速转动的射击方向滞后于屏幕中心 |
 | `fpb_camera_znear` | `0` | 0 沿用 CalcView 传入的 znear；正数覆盖传给 `gamemode:CalcView` 的 znear，范围 0–64 |
 | `fpb_camera_zfar` | `0` | 0 沿用 CalcView 传入的 zfar；正数覆盖传给 `gamemode:CalcView` 的 zfar，范围 0–65536 |
 | `fpb_body_shadow` | `1` | 第一人称 active 时让本地 Player 使用自身阴影（临时设置 `cl_drawownshadow 1`）；0 不启用，退出 active 或 Shutdown 时恢复此前值 |
