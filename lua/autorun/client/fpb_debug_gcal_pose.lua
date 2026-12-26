@@ -4,6 +4,7 @@ if not CLIENT then return end
 
 local MAX_LISTED_NAMES = 16
 local pending = false
+local pendingAfterRender = false
 
 local CORE_PROBES = {
     "ValveBiped.Bip01_L_UpperArm",
@@ -399,10 +400,24 @@ concommand.Add("fpb_debug_gcal_pose", function()
     print("[FPB][GCALPose] snapshot queued; it will print on the next PostDrawPlayerHands call")
 end)
 
+concommand.Add("fpb_debug_gcal_pose_after", function()
+    pendingAfterRender = true
+    print("[FPB][GCALPose] post-render snapshot queued; it will print on the next PostRender call")
+end)
+
 hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugGCALPose", function(hands, vm, ply, weapon, flags)
     if not pending then return end
     if not vm or not vm:IsValid() or not ply or not ply:IsValid() then return end
 
     pending = false
     DumpSnapshot(hands, vm, ply, weapon, flags)
+end)
+
+hook.Add("PostRender", "FirstPersonBody.DebugGCALPoseAfter", function()
+    if not pendingAfterRender then return end
+    pendingAfterRender = false
+
+    local ply = LocalPlayer()
+    if not ply or not ply:IsValid() then return end
+    DumpSnapshot(ply:GetHands(), ply:GetViewModel(), ply, ply:GetActiveWeapon(), nil)
 end)

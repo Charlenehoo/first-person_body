@@ -1,6 +1,10 @@
 ---@class FpbHands
 ---@field private _entity Entity|nil
 ---@field private _callbackId integer|nil
+---@field private _skipSourceSetup boolean
+---@field private _manualDrawFrame integer|nil
+---@field private _lastPlayerHandsFrame integer|nil
+---@field private _lastPlayerHandsWeapon string|nil
 local FpbHands = {}
 FpbHands.__index = FpbHands
 
@@ -14,6 +18,10 @@ function FpbHands.new()
     return setmetatable({
         _entity = nil,
         _callbackId = nil,
+        _skipSourceSetup = false,
+        _manualDrawFrame = nil,
+        _lastPlayerHandsFrame = nil,
+        _lastPlayerHandsWeapon = nil,
     }, FpbHands)
 end
 
@@ -32,6 +40,31 @@ local function GetSourceHands(ply)
     return source, model
 end
 
+---@return boolean
+local function IsGCALDrivingHands()
+    local gcal = rawget(_G, "GCAL")
+    if type(gcal) ~= "table" then return false end
+
+    local tracks = gcal.ActiveTracks
+    if type(tracks) ~= "table" then return false end
+
+    for trackID in pairs(tracks) do
+        if trackID ~= "legs" then return true end
+    end
+    return false
+end
+
+---@param weapon Entity|nil
+---@return boolean
+function FpbHands:_HasRecentPlayerHandsPath(weapon)
+    if not weapon or not weapon:IsValid() then return false end
+
+    local lastFrame = self._lastPlayerHandsFrame
+    return lastFrame ~= nil
+        and lastFrame >= FrameNumber() - 1
+        and self._lastPlayerHandsWeapon == weapon:GetClass()
+end
+
 ---@param prop Entity
 ---@param boneCount integer
 function FpbHands:_BuildBonePositions(prop, boneCount)
@@ -41,21 +74,82 @@ function FpbHands:_BuildBonePositions(prop, boneCount)
 
     -- Timing note: this callback is not synchronized with
     -- PostDrawPlayerHands; source hands may still expose an earlier pose here.
-    source:SetupBones()
+    -- A post-draw refresh must keep the source pose that GCAL already produced;
+    -- rebuilding it here would discard that result.
+    if not self._skipSourceSetup then
+        source:SetupBones()
+    end
 
     local sourceBoneCount = source:GetBoneCount()
     local count = math.min(boneCount, sourceBoneCount)
 
     for i = 0, count - 1 do
-        local propMatrix = prop:GetBoneMatrix(i)
         local sourceMatrix = source:GetBoneMatrix(i)
 
-        if propMatrix and sourceMatrix then
-            propMatrix:SetTranslation(sourceMatrix:GetTranslation())
-            propMatrix:SetAngles(sourceMatrix:GetAngles())
-            prop:SetBoneMatrix(i, propMatrix)
-        end
+        if sourceMatrix then prop:SetBoneMatrix(i, sourceMatrix) end
     end
+end
+
+--- Selects the normal DrawWorld path unless GCAL is driving this player and
+--- the current weapon is known to run the native player-hands draw path.
+--- In that case the prop is drawn after the native hands instead, so its pose
+--- can be refreshed from the final source skeleton for the same frame.
+---@param ply Player
+function FpbHands:PrepareDraw(ply)
+    local entity = self:Get()
+    if not entity then return end
+
+    local weapon = ply:GetActiveWeapon()
+    local manual = IsGCALDrivingHands() and self:_HasRecentPlayerHandsPath(weapon)
+    if manual then
+        self._manualDrawFrame = FrameNumber()
+        entity:SetNoDraw(true)
+    else
+        self._manualDrawFrame = nil
+        entity:SetNoDraw(false)
+    end
+end
+
+--- Called after GMod has drawn the native hands and GCAL has finished its
+--- overrides. The source hands now hold this frame's final pose, so refresh
+--- the same FpbHands entity from it and draw it once after the native pair.
+---@param hands Entity|nil
+---@param vm Entity|nil
+---@param ply Player|nil
+---@param weapon Weapon|nil
+---@param flags integer|nil
+function FpbHands:DrawAfterPlayerHands(hands, vm, ply, weapon, flags)
+    if not ply or ply ~= LocalPlayer() then return end
+    if not weapon or not weapon:IsValid() then return end
+
+    self._lastPlayerHandsFrame = FrameNumber()
+    self._lastPlayerHandsWeapon = weapon:GetClass()
+
+    if self._manualDrawFrame ~= FrameNumber() then return end
+    self._manualDrawFrame = nil
+
+    local entity = self:Get()
+    local source, model = GetSourceHands(ply)
+    if not entity or not source or not model or entity:GetModel() ~= model then return end
+    if not hands or not hands:IsValid() or hands ~= source then return end
+    if not vm or not vm:IsValid() then return end
+
+    local flip = weapon:GetTable().ViewModelFlip == true
+    if flip then render.CullMode(MATERIAL_CULLMODE_CW) end
+
+    self._skipSourceSetup = true
+    local ok, err = pcall(function()
+        entity:SetupBones()
+        if flags then
+            entity:DrawModel(flags)
+        else
+            entity:DrawModel()
+        end
+    end)
+    self._skipSourceSetup = false
+
+    if flip then render.CullMode(MATERIAL_CULLMODE_CCW) end
+    if not ok then error(err, 0) end
 end
 
 ---@param ply Player
@@ -133,6 +227,10 @@ function FpbHands:Clear()
 
     self._entity = nil
     self._callbackId = nil
+    self._skipSourceSetup = false
+    self._manualDrawFrame = nil
+    self._lastPlayerHandsFrame = nil
+    self._lastPlayerHandsWeapon = nil
 end
 
 ---@param ply Player

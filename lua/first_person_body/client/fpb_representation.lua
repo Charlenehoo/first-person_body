@@ -444,14 +444,9 @@ function FpbRepresentation:SyncHands()
         return
     end
 
-    local hands = self._hands:Get()
-    if hands and hands:IsValid() then
-        hands:SetNoDraw(false)
-    end
-
     self._hands:SetTransformFromSource(ply)
+    self._hands:PrepareDraw(ply)
 end
 
 
 return FpbRepresentation
-
