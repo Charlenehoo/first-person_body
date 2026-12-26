@@ -48,8 +48,8 @@ FpbConfig.ConVars = {
         default = "0",
         save = true,
         help = "Offset in units along the camera forward axis from the active camera base (eyes attachment, or ply:EyePos when fpb_debug_native_camera_origin is 1); negative moves backward",
-        min = -16,
-        max = 16,
+        min = -32,
+        max = 32,
     },
     fpb_debug_native_camera_origin = {
         default = "0",

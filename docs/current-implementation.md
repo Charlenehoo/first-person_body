@@ -156,7 +156,7 @@ lua/
 - `fpb_disabled`：默认 `0`（客户端存档 + userinfo）；设为 `1` 时完全禁用本模块，runtime 立即
   移除全部 FPB 功能 hooks，调用 App 清理 Body/Hands、恢复阴影与 FOV 同步并置空全局对象；设回
   `0` 时重新创建应用并注册 hooks。userinfo 让服务器端的 hull 偏移模块也能读取禁用状态。
-- `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-16`–`16`；从当前相机基点沿相机 forward
+- `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-32`–`32`；从当前相机基点沿相机 forward
   移动原点，正数向前、负数向后。`fpb_debug_native_camera_origin` 为 `0` 时基点是 eyes 附件；
   为 `1` 时基点是原生 `ply:EyePos()`，但前向 offset 仍然生效。
 - `fpb_camera_znear`：默认 `0`；`0` 沿用 CalcView 传入的原 znear，正数覆盖传给
