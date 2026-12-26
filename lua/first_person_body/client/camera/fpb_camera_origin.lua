@@ -24,20 +24,23 @@ function FpbCameraOrigin:GetForwardOffset()
     return math.Clamp(forwardOffsetConVar:GetFloat(), forwardOffsetConVar:GetMin(), forwardOffsetConVar:GetMax())
 end
 
---- Returns the current `eyes` attachment position. The attachment lookup is
---- cached per player model so changing the playermodel refreshes it.
+--- Returns the active camera base, optionally shifted along the camera forward
+--- axis. The normal base is the `eyes` attachment (cached per player model);
+--- fpb_debug_native_camera_origin uses ply:EyePos() as the base instead and
+--- still applies fpb_eye_origin_forward_offset.
 ---@param ply Player
 ---@param cameraAngles Angle
 ---@return Vector|nil
 function FpbCameraOrigin:Get(ply, cameraAngles)
+    local origin
     if debugNativeOriginConVar:GetBool() then
-        return ply:EyePos()
+        origin = Vector(ply:EyePos())
+    else
+        local attachment = self:_GetAttachment(ply)
+        if not attachment or not attachment.Pos then return nil end
+        origin = Vector(attachment.Pos)
     end
 
-    local attachment = self:_GetAttachment(ply)
-    if not attachment or not attachment.Pos then return nil end
-
-    local origin = Vector(attachment.Pos)
     local forwardOffset = self:GetForwardOffset()
     if forwardOffset ~= 0 and cameraAngles then
         origin:Add(cameraAngles:Forward() * forwardOffset)

@@ -42,10 +42,16 @@ client/camera/fpb_view_state.lua
 `FpbCameraOrigin` 不再叫 `EyeOrigin`，因为它的语义不是玩家实体的 `EyePos()`，而是：
 
 ```text
-eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
+fpb_debug_native_camera_origin = 0:
+  eyes 附件位置 + camAngle:Forward() * fpb_eye_origin_forward_offset
+
+fpb_debug_native_camera_origin = 1:
+  ply:EyePos() + camAngle:Forward() * fpb_eye_origin_forward_offset
 ```
 
-其中 `fpb_eye_origin_forward_offset` 默认 `0`，可为负数表示反方向偏移。`FpbCalcView:Calculate`
+其中 `fpb_eye_origin_forward_offset` 默认 `0`，可为负数表示反方向偏移；两种相机基点下都生效。
+调试值 `1` 把相机基点设为真实的射击原点 `ply:EyePos()`，但不会关闭前向 offset。
+`FpbCalcView:Calculate`
 另提供 `fpb_camera_znear` 与 `fpb_camera_zfar`（默认均为 `0`，表示沿用传入值；正数覆盖传给
 gamemode 的对应近/远裁剪距离）。
 
@@ -210,7 +216,9 @@ viewmodel FOV 同步。
 
 调试 convar（默认 0，不存档）：
 
-- `fpb_debug_native_camera_origin`：让 `FpbCameraOrigin` 返回原生 `ply:EyePos()`，用于隔离相机原点偏移
+- `fpb_debug_native_camera_origin`：设为 `1` 时让 `FpbCameraOrigin` 以原生 `ply:EyePos()` 为基点，
+  仍继续应用 `fpb_eye_origin_forward_offset`；设为 `0` 时仍使用 eyes 附件基点。用于隔离横向相机偏移，
+  也可配合前向 offset 试验与视线共轴的相机位置。
 - `fpb_debug_viewmodel_state`：每秒输出主视图/viewmodel FOV 以及 `FpbViewState` 与引擎 eye 参数的差值
 
 调试命令（只读，不改变行为）：
