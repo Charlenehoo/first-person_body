@@ -68,14 +68,14 @@ FpbConfig.ConVars = {
     fpb_max_pitch_up = {
         default = "80",
         save = true,
-        help = "Maximum upward raw view pitch in degrees for First Person Body",
+        help = "Maximum upward first-person camera pitch in degrees for First Person Body",
         min = 0,
         max = 89,
     },
     fpb_max_pitch_down = {
         default = "70",
         save = true,
-        help = "Maximum downward raw view pitch in degrees for First Person Body",
+        help = "Maximum downward first-person camera pitch in degrees for First Person Body",
         min = 0,
         max = 89,
     },

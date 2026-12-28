@@ -14,7 +14,7 @@
 |---|---|---|
 | `EyeOrigin` | `FpbCameraOrigin` | 相机原点：`eyes` 附件位置 + 沿相机 forward 的 offset |
 | `ViewState` | `FpbViewState` | 最终 `GM:CalcView` 返回的 origin / angles / fov 快照 |
-| `RawViewPreprocessor` | `FpbRawViewPreprocessor` | CreateMove 的 raw 输入约束 stage（pitch clamp 与载具 yaw lock） |
+| `RawViewPreprocessor` | `FpbRawViewPreprocessor` | CreateMove 的载具 raw yaw 限制 stage |
 | `AimCompensation` | `FpbAimCompensation` | 消费前序 raw 角度的相机角度状态与 aim 补偿 |
 | `CalcView` | `FpbCalcView` | `CalcView` hook 的组合逻辑 |
 | `ViewModelView` | `FpbViewModelView` | `CalcViewModelView` hook 的组合逻辑 |
@@ -75,8 +75,9 @@ gamemode 的对应近/远裁剪距离）。
 - 相机原点（`FpbCameraOrigin` / `FpbViewState.origin`）≠ 射击原点（`ply:EyePos()`）
 - 相机角度（`FpbAimCompensation` 的 `_cameraAngles`）≠ 写入 `cmd` 的 aim 角度（`aimAngles`）
 - `_lastAimAngles` 保存上一帧 aim 角度，用于计算鼠标增量
-- raw view pitch 由 `FpbRawViewPreprocessor` 按非对称的 `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制；
-  后续 `FpbAimCompensation` 消费已预处理的 raw，但计算出的 aim 角度不套用这个限制
+- 逻辑相机 pitch 由 `FpbAimCompensation` 在更新 `_cameraAngles.p` 时按非对称的
+  `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制；后续计算出的 aim 角度不套用这个限制。
+  `FpbRawViewPreprocessor` 不再夹取脚上的 cmd pitch
 - `viewmodel_fov` 强制同步到 `fov_desired`，但两套 FOV 原本是不同引擎概念
 - Body 骨架来自玩家骨骼，Hands 骨架来自 `Player:GetHands()`
 
@@ -107,15 +108,14 @@ gamemode 的对应近/远裁剪距离）。
 
 CreateMove（输入/预测阶段）
   ├─ FpbRawViewPreprocessor:Process(cmd, ply)
-  │    ├─ 读 cmd:GetViewAngles()，clamp raw pitch 到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
-  │    ├─ 如需写入 raw，使用 cmd:SetViewAngles(rawAngles)
-  │    ├─ 载具中：以渲染身体中心（pod 0，其余 90）夹紧 yaw 到 ±fpb_vehicle_yawlock_max
-  │    └─ 只写回 raw；pitch/roll 保留
+  │    └─ 仅载具中：以渲染身体中心（pod 0，其余 90）夹紧 yaw 到 ±fpb_vehicle_yawlock_max
   └─ FpbAimCompensation:OnCreateMove(cmd)
-       ├─ 读取前序 stage 写入后的 cmd:GetViewAngles()（已预处理的 raw）
+       ├─ 读取 cmd:GetViewAngles()，与 _lastAimAngles 的差分作为鼠标增量
+       ├─ 更新 _cameraAngles，并把相机 pitch 夹到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
        ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
        ├─ 用 ply:EyePos() 和射线命中点计算 aimAngles
-       ├─ cmd:SetViewAngles(aimAngles)
+       ├─ aimAngles 可按视差补偿超出相机 pitch 限位，不按 raw pitch 夹取
+       ├─ 可选 aim smoothing 后用 cmd:SetViewAngles(outputAimAngles)
        └─ 更新 _cameraAngles / _lastAimAngles
 
 View setup（渲染前，早于 Render Hook Order）

@@ -8,6 +8,8 @@ FpbAimCompensation.__index = FpbAimCompensation
 
 local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local aimSmoothingTauConVar = FpbConfig.GetConVar("fpb_aim_smoothing_tau")
+local maxPitchUpConVar = FpbConfig.GetConVar("fpb_max_pitch_up")
+local maxPitchDownConVar = FpbConfig.GetConVar("fpb_max_pitch_down")
 
 local TRACE_DISTANCE = 100000
 
@@ -39,6 +41,16 @@ local function GetAimSmoothingTau()
     local tau = aimSmoothingTauConVar:GetFloat()
     if not (tau > 0) then return 0 end
     return math.min(tau, aimSmoothingTauConVar:GetMax())
+end
+
+---@return number
+local function GetMaxPitchUp()
+    return math.Clamp(maxPitchUpConVar:GetFloat(), maxPitchUpConVar:GetMin(), maxPitchUpConVar:GetMax())
+end
+
+---@return number
+local function GetMaxPitchDown()
+    return math.Clamp(maxPitchDownConVar:GetFloat(), maxPitchDownConVar:GetMin(), maxPitchDownConVar:GetMax())
 end
 
 --- Optional first-order low-pass for the aim angles written to cmd. The
@@ -94,10 +106,14 @@ function FpbAimCompensation:OnCreateMove(cmd)
 
     cameraAngles.y = cameraAngles.y
         + math.AngleDifference(rawAngles.y, lastAimAngles.y)
+    -- Limit the logical camera pitch before the trace. Do not clamp the final
+    -- aim angle: parallax compensation may legitimately put it outside this
+    -- range. Clamping cmd instead would feed the clamp difference back into the
+    -- next tick's raw-angle delta and pull the camera away from the boundary.
     cameraAngles.p = math.Clamp(
         cameraAngles.p + math.AngleDifference(rawAngles.p, lastAimAngles.p),
-        -89,
-        89
+        -GetMaxPitchUp(),
+        GetMaxPitchDown()
     )
 
     local cameraOrigin = self._viewState:GetOrigin() or EyePos()
