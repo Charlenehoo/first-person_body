@@ -180,6 +180,11 @@ lua/
   `LerpAngle(alpha, smoothed, target)` 插值。相机角仍按鼠标差分更新，`_lastAimAngles` 保存
   实际写出的平滑结果，避免残差污染相机；它只平滑 aim 输出，会让高速转动时的射击方向滞后于
   屏幕中心。该选项用于试验 ARC9 的 viewmodel 视觉稳定性。
+- **CreateMove 输入来源**：当前仍使用 `cmd:GetViewAngles()` 与 `_lastAimAngles` 的差分。
+  该差分也会包含其他插件写入命令的角度；对于 Tarkov Movement 等增量式瞄准抖动，两种 hook
+  顺序都能保留其效果。曾试验直接用 `cmd:GetMouseX/Y` 作为输入，但会在 Tarkov 先执行时覆盖
+  其最终角度写入并导致力竭抖动消失，因此已回滚。完整推导和未实施的 hook 接管备选方案见
+  [CreateMove 兼容性](create-move-compatibility.md)。
 - `fpb_camera_znear`：默认 `0`；`0` 沿用 CalcView 传入的原 znear，正数覆盖传给
   `gamemode:CalcView` 的 znear（范围 `0`–`64`）。
 - `fpb_camera_zfar`：默认 `0`；`0` 沿用 CalcView 传入的原 zfar，正数覆盖传给

@@ -78,6 +78,8 @@ gamemode 的对应近/远裁剪距离）。
 - 相机原点（`FpbCameraOrigin` / `FpbViewState.origin`）≠ 射击原点（`ply:EyePos()`）
 - 相机角度（`FpbAimCompensation` 的 `_cameraAngles`）≠ 写入 `cmd` 的 aim 角度（`aimAngles`）
 - `_lastAimAngles` 保存上一帧 aim 角度，用于计算鼠标增量
+- 其他插件写入 `cmd` 的角度会进入上述差分；Tarkov Movement 的增量式抖动在两种 hook 顺序下都
+  能保留，详见 [CreateMove 兼容性](create-move-compatibility.md)
 - 逻辑相机 pitch 由 `FpbAimCompensation` 在更新 `_cameraAngles.p` 时按非对称的
   `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制；后续计算出的 aim 角度不套用这个限制。
   `FpbRawViewPreprocessor` 不再夹取脚上的 cmd pitch
