@@ -61,6 +61,8 @@ gamemode 的对应近/远裁剪距离）。
 - hook ID：`FirstPersonBody.*`
 - convar：`fpb_max_pitch_up`（默认 80，抬头限制）
 - convar：`fpb_max_pitch_down`（默认 70，低头限制）
+- convar：`fpb_crouch_max_pitch_up`（默认 80，蹲下时抬头限制）
+- convar：`fpb_crouch_max_pitch_down`（默认 35，蹲下时低头限制）
 - convar：`fpb_eye_origin_forward_offset`（默认 0，正负方向偏移）
 - convar：`fpb_camera_znear`（默认 0，0 继承；正数覆盖）
 - convar：`fpb_camera_zfar`（默认 0，0 继承；正数覆盖）
@@ -78,6 +80,9 @@ gamemode 的对应近/远裁剪距离）。
 - 逻辑相机 pitch 由 `FpbAimCompensation` 在更新 `_cameraAngles.p` 时按非对称的
   `fpb_max_pitch_up` / `fpb_max_pitch_down` 限制；后续计算出的 aim 角度不套用这个限制。
   `FpbRawViewPreprocessor` 不再夹取脚上的 cmd pitch
+- 蹲下使用独立的 `fpb_crouch_max_pitch_up` / `fpb_crouch_max_pitch_down`。当前生效的上下限按
+  `GetCurrentViewOffset()` 在站立与蹲下 view offset 之间的比例连续插值，因此蹲下过程会把已经在
+  站立限位内的视角逐渐压到蹲下限位，站起只放宽范围，不会自动把视角抬回原处
 - `viewmodel_fov` 强制同步到 `fov_desired`，但两套 FOV 原本是不同引擎概念
 - Body 骨架来自玩家骨骼，Hands 骨架来自 `Player:GetHands()`
 
@@ -111,7 +116,7 @@ CreateMove（输入/预测阶段）
   │    └─ 仅载具中：以渲染身体中心（pod 0，其余 90）夹紧 yaw 到 ±fpb_vehicle_yawlock_max
   └─ FpbAimCompensation:OnCreateMove(cmd)
        ├─ 读取 cmd:GetViewAngles()，与 _lastAimAngles 的差分作为鼠标增量
-       ├─ 更新 _cameraAngles，并把相机 pitch 夹到 [-fpb_max_pitch_up, +fpb_max_pitch_down]
+       ├─ 更新 _cameraAngles；按当前蹲伏比例插值站立／蹲下上下限，再夹相机 pitch
        ├─ 用上一帧 FpbViewState 的 origin/angles 做相机射线
        ├─ 用 ply:EyePos() 和射线命中点计算 aimAngles
        ├─ aimAngles 可按视差补偿超出相机 pitch 限位，不按 raw pitch 夹取

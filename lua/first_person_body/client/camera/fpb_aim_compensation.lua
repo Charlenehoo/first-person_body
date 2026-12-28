@@ -10,6 +10,8 @@ local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local aimSmoothingTauConVar = FpbConfig.GetConVar("fpb_aim_smoothing_tau")
 local maxPitchUpConVar = FpbConfig.GetConVar("fpb_max_pitch_up")
 local maxPitchDownConVar = FpbConfig.GetConVar("fpb_max_pitch_down")
+local crouchMaxPitchUpConVar = FpbConfig.GetConVar("fpb_crouch_max_pitch_up")
+local crouchMaxPitchDownConVar = FpbConfig.GetConVar("fpb_crouch_max_pitch_down")
 
 local TRACE_DISTANCE = 100000
 
@@ -51,6 +53,53 @@ end
 ---@return number
 local function GetMaxPitchDown()
     return math.Clamp(maxPitchDownConVar:GetFloat(), maxPitchDownConVar:GetMin(), maxPitchDownConVar:GetMax())
+end
+
+---@return number
+local function GetCrouchMaxPitchUp()
+    return math.Clamp(
+        crouchMaxPitchUpConVar:GetFloat(),
+        crouchMaxPitchUpConVar:GetMin(),
+        crouchMaxPitchUpConVar:GetMax()
+    )
+end
+
+---@return number
+local function GetCrouchMaxPitchDown()
+    return math.Clamp(
+        crouchMaxPitchDownConVar:GetFloat(),
+        crouchMaxPitchDownConVar:GetMin(),
+        crouchMaxPitchDownConVar:GetMax()
+    )
+end
+
+--- Returns the current crouch blend from GMod's interpolated view offset.
+--- The offset itself animates between standing and fully ducked, so applying
+--- interpolated limits clamps an already-too-low view progressively instead of
+--- snapping it on the key press. Falls back to the crouch flag if an addon has
+--- flattened both view offsets to the same height.
+---@param ply Player
+---@return number
+local function GetCrouchAmount(ply)
+    local standingOffset = ply:GetViewOffset()
+    local crouchedOffset = ply:GetViewOffsetDucked()
+    local currentOffset = ply:GetCurrentViewOffset()
+    local span = standingOffset.z - crouchedOffset.z
+    if math.abs(span) < 0.0001 then
+        return ply:Crouching() and 1 or 0
+    end
+
+    return math.Clamp((standingOffset.z - currentOffset.z) / span, 0, 1)
+end
+
+---@param ply Player
+---@return number maxUp
+---@return number maxDown
+local function GetActivePitchLimits(ply)
+    local crouchAmount = GetCrouchAmount(ply)
+    local maxUp = Lerp(crouchAmount, GetMaxPitchUp(), GetCrouchMaxPitchUp())
+    local maxDown = Lerp(crouchAmount, GetMaxPitchDown(), GetCrouchMaxPitchDown())
+    return maxUp, maxDown
 end
 
 --- Optional first-order low-pass for the aim angles written to cmd. The
@@ -110,10 +159,15 @@ function FpbAimCompensation:OnCreateMove(cmd)
     -- aim angle: parallax compensation may legitimately put it outside this
     -- range. Clamping cmd instead would feed the clamp difference back into the
     -- next tick's raw-angle delta and pull the camera away from the boundary.
+    -- Active limits blend with the animated crouch amount, so narrowing the
+    -- range on a stance change moves the camera progressively instead of
+    -- snapping it. Standing back up only widens the range; it never forces the
+    -- view to return to a previous pitch.
+    local maxPitchUp, maxPitchDown = GetActivePitchLimits(ply)
     cameraAngles.p = math.Clamp(
         cameraAngles.p + math.AngleDifference(rawAngles.p, lastAimAngles.p),
-        -GetMaxPitchUp(),
-        GetMaxPitchDown()
+        -maxPitchUp,
+        maxPitchDown
     )
 
     local cameraOrigin = self._viewState:GetOrigin() or EyePos()

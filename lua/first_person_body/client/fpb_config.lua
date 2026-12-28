@@ -79,6 +79,20 @@ FpbConfig.ConVars = {
         min = 0,
         max = 89,
     },
+    fpb_crouch_max_pitch_up = {
+        default = "80",
+        save = true,
+        help = "Maximum upward first-person camera pitch in degrees while crouched",
+        min = 0,
+        max = 89,
+    },
+    fpb_crouch_max_pitch_down = {
+        default = "35",
+        save = true,
+        help = "Maximum downward first-person camera pitch in degrees while crouched",
+        min = 0,
+        max = 89,
+    },
     fpb_vehicle_yawlock = {
         default = "1",
         save = true,
