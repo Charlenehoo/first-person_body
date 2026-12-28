@@ -4,6 +4,7 @@
 ---@field _model string|nil
 ---@field _callbackId integer|nil
 ---@field _handBoneSet FpbHandBoneSet
+---@field _viewState FpbViewState
 ---@field private _lastTransformAngles Angle|nil
 ---@field private _lastTransformFrame number|nil
 ---@field private _lastTransformTime number|nil
@@ -65,14 +66,16 @@ end
 
 ---@param config FpbBodyConfig
 ---@param handBoneSet FpbHandBoneSet
+---@param viewState FpbViewState
 ---@return FpbBody
-function FpbBody.new(config, handBoneSet)
+function FpbBody.new(config, handBoneSet, viewState)
     return setmetatable({
         _config = config,
         _entity = nil,
         _model = nil,
         _callbackId = nil,
         _handBoneSet = handBoneSet,
+        _viewState = viewState,
         _lastTransformAngles = nil,
         _lastTransformFrame = nil,
         _lastTransformTime = nil,
@@ -309,9 +312,11 @@ function FpbBody:_Create(ply, model)
 
     -- DestroyShadow does not affect flashlight/projected texture shadow maps.
     -- FpbBody is only the Player's visual duplicate and must not cast those
-    -- shadows a second time. Keep the normal draw, skip only shadow depth.
+    -- shadows a second time. Also skip auxiliary camera views, where the local
+    -- Player world model is drawn instead of FPB's first-person duplicates.
     body.RenderOverride = function(ent, flags)
         if flags and bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0 then return end
+        if self._viewState:ShouldSkipFirstPersonVisual(ply) then return end
         if flags then
             ent:DrawModel(flags)
         else

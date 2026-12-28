@@ -5,6 +5,7 @@
 ---@field private _manualDrawFrame integer|nil
 ---@field private _lastPlayerHandsFrame integer|nil
 ---@field private _lastPlayerHandsWeapon string|nil
+---@field private _viewState FpbViewState
 local FpbHands = {}
 FpbHands.__index = FpbHands
 
@@ -13,8 +14,9 @@ local log = include("first_person_body/client/charlene_log.lua")
 local RENDER_BOUNDS_MIN = Vector(-1024, -1024, -1024)
 local RENDER_BOUNDS_MAX = Vector(1024, 1024, 1024)
 
+---@param viewState FpbViewState
 ---@return FpbHands
-function FpbHands.new()
+function FpbHands.new(viewState)
     return setmetatable({
         _entity = nil,
         _callbackId = nil,
@@ -22,6 +24,7 @@ function FpbHands.new()
         _manualDrawFrame = nil,
         _lastPlayerHandsFrame = nil,
         _lastPlayerHandsWeapon = nil,
+        _viewState = viewState,
     }, FpbHands)
 end
 
@@ -213,10 +216,12 @@ function FpbHands:Ensure(ply)
     prop:SetPos(source:GetPos())
     prop:SetAngles(source:GetAngles())
 
-    -- Like FpbBody, FpbHands must stay visible normally but must not write into
-    -- flashlight/projected texture shadow maps a second time.
+    -- Like FpbBody, FpbHands must stay visible in the main first-person view,
+    -- but not write shadow depth again or duplicate the Player world-model
+    -- hands in auxiliary camera views.
     prop.RenderOverride = function(ent, flags)
         if flags and bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0 then return end
+        if self._viewState:ShouldSkipFirstPersonVisual(ply) then return end
         if flags then
             ent:DrawModel(flags)
         else

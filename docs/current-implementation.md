@@ -20,10 +20,16 @@
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆。
-  `FpbBody` 与 `FpbHands` 的 `RenderOverride` 都只跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，
+  `FpbBody` 与 `FpbHands` 的 `RenderOverride` 都会跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，
   避免视觉副本在 flashlight／projected texture 的 shadow depth pass 中重复投出玩家影子；其他
   pass 仍正常 `DrawModel(flags)`。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
   `cl_drawownshadow` 设为 1，让本地 Player 自己绘制阴影；离开 active 或 Shutdown 时恢复此前值。
+- **辅助视图剔除**：`FpbViewState` 保存主视图最终 `GM:CalcView` pose。`FpbBody`／`FpbHands` 的
+  `RenderOverride` 读取当前 `EyePos()`／`EyeAngles()` 与这份主视图状态；当本地 Player 世界模型
+  被要求绘制（`ShouldDrawLocalPlayer()`），或当前渲染相机与主视图位置差超过
+  `fpb_aux_view_cull_distance`，或任一角分量差超过 0.01°，便不绘制副本，避免镜子和 RT Camera
+  中出现第二对手。`fpb_aux_view_cull_distance` 默认 32 units、范围 0–4096、客户端存档；设为 0
+  会剔除任何不同的相机位置。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
 - **基础状态抑制**：`App:IsFirstPersonActive` 在死亡、观察者、布娃娃或第三人称时关闭
   Body/Hands/相机/瞄准/FOV 同步；抑制时 Body 与 Hands 会被清理，并在同一帧的 RenderScene

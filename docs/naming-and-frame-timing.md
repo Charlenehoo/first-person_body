@@ -63,6 +63,7 @@ gamemode 的对应近/远裁剪距离）。
 - convar：`fpb_max_pitch_down`（默认 70，低头限制）
 - convar：`fpb_crouch_max_pitch_up`（默认 80，蹲下时抬头限制）
 - convar：`fpb_crouch_max_pitch_down`（默认 35，蹲下时低头限制）
+- convar：`fpb_aux_view_cull_distance`（默认 32，辅助视图与主视图相机位置差的剔除阈值，单位为 units）
 - convar：`fpb_eye_origin_forward_offset`（默认 0，正负方向偏移）
 - convar：`fpb_camera_znear`（默认 0，0 继承；正数覆盖）
 - convar：`fpb_camera_zfar`（默认 0，0 继承；正数覆盖）
@@ -199,9 +200,18 @@ Render Hook Order（主渲染）
    [known-issues.md](known-issues.md)。若其他模组在本项目的 `PostDrawPlayerHands` 回调之后才
    修改源 hands，仍可能取到较早的姿势；当前兼容范围不包含这种同事件后置写入者。
 
-3. **`render.RenderView` 可能触发额外渲染 hooks**
+3. **辅助视图中的视觉副本**
 
-   如需支持其他插件在渲染期间调用 `render.RenderView`，必须确认 `GM:CalcView` 是否仍只在主视图调用。若额外视图也调用 CalcView，`FpbViewState` 可能被覆盖，因此未来可以增加 main-view guard（例如通过 current render target 或显式的主视图标记）。
+   `FpbViewState` 保存主视图最终 `GM:CalcView` pose，是辅助视图判断的 SSOT。当前渲染上下文的
+   `EyePos()`／`EyeAngles()` 与它不同时，`FpbBody`／`FpbHands` 的 `RenderOverride` 不绘制第一人称
+   视觉副本，由 RT／镜子里正常绘制的本地 Player 世界模型接管。位置差阈值来自
+   `fpb_aux_view_cull_distance`（默认 32 units；0 表示任何位置差都剔除），任一角度分量差超过
+   0.01° 也按辅助视图处理；`ShouldDrawLocalPlayer()` 为真时同样跳过。这样不需要按具体 RT 模组名特判。
+
+   仍需注意：`FpbRepresentation:SyncBody`／`SyncHands` 仍在 `RenderScene` 中更新 transform，而
+   `RenderScene` 可能因额外视图被多次调用；上面的剔除只解决 FpbBody／FpbHands 的辅助视图绘制，
+   并不保证主视图 transform 快照绝对不被额外 `render.RenderView` 影响。后续若遇到该问题，应再加
+   主视图守卫，不能让辅助 `CalcView` 写入 `FpbViewState` 或覆盖主视图的同步状态。
 
 4. **Think 与 CreateMove 不保证同一 tick 内只调用一次**
 

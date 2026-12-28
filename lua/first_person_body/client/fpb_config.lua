@@ -65,6 +65,13 @@ FpbConfig.ConVars = {
         min = 0,
         max = 0.25,
     },
+    fpb_aux_view_cull_distance = {
+        default = "32",
+        save = true,
+        help = "Distance in units from the final main-view camera beyond which FpbBody and FpbHands are not drawn in auxiliary views such as mirrors and render-target cameras (0 culls any differing camera position)",
+        min = 0,
+        max = 4096,
+    },
     fpb_max_pitch_up = {
         default = "80",
         save = true,

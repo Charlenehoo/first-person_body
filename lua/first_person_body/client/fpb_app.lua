@@ -33,8 +33,8 @@ function App.new()
     local eyeOrigin = FpbCameraOriginClass.new(config.Camera)
     local aimCompensation = FpbAimCompensationClass.new(viewState)
     local rawViewPreprocessor = FpbRawViewPreprocessorClass.new()
-    local body = FpbBodyClass.new(config.Body, handBoneSet)
-    local hands = FpbHandsClass.new()
+    local body = FpbBodyClass.new(config.Body, handBoneSet, viewState)
+    local hands = FpbHandsClass.new(viewState)
 
     return setmetatable({
         _handBoneSet = handBoneSet,
