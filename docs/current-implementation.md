@@ -28,7 +28,9 @@
   阶段先设置 `NoDraw`。
 - **载具/无 Hands 模式**：`Player:InVehicle()` 为真或 Hands provider 不可用时清空
   `FpbHands`，并让 `FpbBody` 不隐藏手骨而是复制并显示 Body 手臂；Hands 恢复后按派生出的
-  完整 Body 子树隐藏。此时 `FirstPersonBody:IsHandBoneMappable` 返回 `false`，血液 remap 应走 Body。
+  完整 Body 子树隐藏。没有有效 active weapon 也按 provider 不可用处理：GMod 仍会返回有效的
+  `gmod_hands`，但它的位置和姿势会冻结在最后一件武器处，不能作为 FPB 的源姿势。此时
+  `FirstPersonBody:IsHandBoneMappable` 返回 `false`，血液 remap 应走 Body。
 - **离开载具重建**：检测到 `InVehicle()` 从 `true` 变为 `false` 且第一人称 active 时，先发出
   `FirstPersonActiveChanged(active=false)`，清理旧 Body/Hands，并把本次重建推迟到下一帧。当前
   帧的 `IsFirstPersonActive` 返回 `false`，相机/瞄准/FOV 同步也停止，因此卡顿发生在重建 Hands
@@ -50,7 +52,8 @@
 - **动态 Hands 模型**：`FpbHands:Ensure` 从 `Player:GetHands():GetModel()` 取得当前模型；源 Hands
   模型变化时重建 prop，并由 `FpbHandBoneSet:RegisterHandsEntity` 注册新模型、按骨架拓扑重新推导映射。
   `EnsureActiveHands` 先用源 Hands 实体注册并验证 mapping，只有 mapping 有效才创建 FpbHands prop；
-  对称性校验只比较 ValveBiped 标准动画骨。
+  对称性校验只比较 ValveBiped 标准动画骨。源 Hands 或 mapping 不可用时，旧 FpbHands 会保留到
+  `HandBoneVisibilityChanged` 回调结束，再按事件时序清理。
 - **FpbHands 绘制时机**：平时仍由 DrawWorld 自动绘制，`BuildBonePositions` 显式读取源 Hands 的当前
   姿势。检测到 GCAL 有非 `legs` 活动轨道，且当前武器最近一帧走过 `PostDrawPlayerHands` 时，
   `FpbHands:PrepareDraw` 会取消该帧的自动绘制；`PostDrawPlayerHands` 回调随后从 GCAL 已更新完成的

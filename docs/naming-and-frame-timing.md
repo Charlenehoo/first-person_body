@@ -299,6 +299,8 @@ viewmodel FOV 同步。
   不触发该事件，而是先发出 `FirstPersonActiveChanged(active=false)` 并由旧 Body/Hands 迁移到 Player
 - Hands provider 不可用（源 Hands 无效、映射校验失败或 `FpbHands` 无法创建）时同样按
   `hidden = false` 处理：清空 `FpbHands`，Body 显示全部手臂，不隐藏任何手骨
+- 没有有效 active weapon 时也视为 provider 不可用：GMod 返回的 `gmod_hands` 仍有效，但位置与
+  姿势不再更新；FPB 不把它当作源，改为显示 Body 手臂，并在事件回调结束后清理旧 FpbHands。
 
 离开载具时 `FpbRepresentation` 先发 `FirstPersonActiveChanged(active=false)`、清理旧 Body/Hands，
 并通过 `_rebuildPending` 把重建推迟到下一帧（`FrameNumber()` 增大后）。当前帧的

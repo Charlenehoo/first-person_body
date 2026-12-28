@@ -237,6 +237,7 @@ function FpbRepresentation:UpdateRepresentation(ply)
             hands, hidden = self:EnsureActiveHands(ply)
         end
         self._handBonesHidden = hidden
+        if not hands then self._hands:Clear() end
         self._body:SetHideHandBones(hidden)
 
         local body = self._body:Ensure(ply)
@@ -291,6 +292,7 @@ function FpbRepresentation:UpdateRepresentation(ply)
 
     if previousHidden == nil or previousHidden == hidden then
         self._body:SetHideHandBones(hidden)
+        if not hidden then self._hands:Clear() end
         return
     end
 
@@ -315,7 +317,7 @@ function FpbRepresentation:UpdateRepresentation(ply)
     -- Hands is no longer the provider (vehicle entry or hands disappearing).
     -- Keep the old FpbHands alive during the callback so consumers can move
     -- wounds off it before Clear().
-    local previousHands = hands
+    local previousHands = self._hands:Get()
     self._body:SetHideHandBones(false)
     hook.Run(HAND_BONE_VISIBILITY_EVENT, ply, {
         player = ply,
@@ -343,15 +345,15 @@ end
 
 --- Ensures a usable Hands provider for the current on-foot first-person state.
 --- The returned hidden flag is true only when a valid Body/Hands topology
---- mapping exists. On an unsupported model pair FpbHands is cleared and the
---- Body remains fully visible rather than duplicating the arms.
+--- mapping exists. Failure leaves the old FpbHands in place:
+--- UpdateRepresentation needs the previous entity valid while emitting
+--- HandBoneVisibilityChanged, then clears it and lets the Body arms show.
 ---@param ply Player
 ---@return Entity|nil hands
 ---@return boolean hidden
 function FpbRepresentation:EnsureActiveHands(ply)
     local source = self._hands:GetSource(ply)
     if not source then
-        self._hands:Clear()
         return nil, false
     end
 
@@ -364,7 +366,6 @@ function FpbRepresentation:EnsureActiveHands(ply)
             tostring(ply:GetModel()),
             tostring(mapping and mapping.reason)
         ))
-        self._hands:Clear()
         return nil, false
     end
 

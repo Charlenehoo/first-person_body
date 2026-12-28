@@ -29,10 +29,17 @@ end
 ---@return Entity|nil source
 ---@return string|nil model
 local function GetSourceHands(ply)
-    if not IsValid(ply) then return nil, nil end
+    if not ply or not ply:IsValid() then return nil, nil end
+
+    -- Without an active weapon GMod keeps returning a valid gmod_hands entity,
+    -- but its transform and pose stop updating at the last weapon position.
+    -- Treat that frozen entity as unavailable so the normal Body-arms fallback
+    -- takes over instead of copying and drawing the stale pose.
+    local weapon = ply:GetActiveWeapon()
+    if not weapon or not weapon:IsValid() then return nil, nil end
 
     local source = ply:GetHands()
-    if not IsValid(source) then return nil, nil end
+    if not source or not source:IsValid() then return nil, nil end
 
     local model = source:GetModel()
     if type(model) ~= "string" or model == "" then return nil, nil end
