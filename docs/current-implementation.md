@@ -20,9 +20,9 @@
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
 - **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆。
-  `FpbBody.RenderOverride` 只跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，避免 FpbBody 在
-  flashlight／projected texture 的 shadow depth pass 中重复投出玩家影子；其他 pass 仍正常
-  `DrawModel(flags)`。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
+  `FpbBody` 与 `FpbHands` 的 `RenderOverride` 都只跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，
+  避免视觉副本在 flashlight／projected texture 的 shadow depth pass 中重复投出玩家影子；其他
+  pass 仍正常 `DrawModel(flags)`。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
   `cl_drawownshadow` 设为 1，让本地 Player 自己绘制阴影；离开 active 或 Shutdown 时恢复此前值。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
 - **基础状态抑制**：`App:IsFirstPersonActive` 在死亡、观察者、布娃娃或第三人称时关闭
@@ -216,7 +216,8 @@ FirstPersonBody:IsFirstPersonActive(ply)
 ## 暂不实现
 
 - `Body_NoDraw` 混合、头/颈/hair 的 Park 方案（当前固定由 `Neck1` 子树的零缩放矩阵隐藏）。
-- 自定义 `RenderOverride`、裁剪平面、SSAO 深度等渲染细节。
+- 通用自定义 `RenderOverride` 管线、裁剪平面、SSAO 深度等渲染细节（当前仅在 `FpbBody`／`FpbHands`
+  的 `RenderOverride` 中过滤 `STUDIO_SHADOWDEPTHTEXTURE`，其余 pass 正常 `DrawModel`）。
 - VR、Prone、`ShouldDisableLegs`、完整载具相机/`GetAllowWeaponsInVehicle` 特判等进一步
   状态抑制（基础死亡/观察者/布娃娃/第三人称与载具手骨模式已实现）。
 - 第三方 addon 兼容、UI、本地化与性能微优化。

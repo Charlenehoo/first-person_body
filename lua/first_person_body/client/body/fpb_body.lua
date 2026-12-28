@@ -298,7 +298,7 @@ end
 function FpbBody:_Create(ply, model)
     local body = ents.CreateClientProp(model)
     if not IsValid(body) then return nil end
-    ---@cast body FpbBodyRenderEntity
+    ---@cast body FpbRenderEntity
 
     body:SetModel(model)
     body:DestroyShadow()

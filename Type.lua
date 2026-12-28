@@ -10,5 +10,5 @@
 ---@field ViewModelFOV number|nil GMod SWEP 基类的 viewmodel FOV 字段；API stub 未建模，Tool Gun 继承默认值 62
 
 --- 客户端实体实例可设置的逐实体渲染回调；API stub 只声明了 ENTITY:RenderOverride。
----@class FpbBodyRenderEntity: Entity
----@field RenderOverride fun(self: FpbBodyRenderEntity, flags: number|nil): nil
+---@class FpbRenderEntity: Entity
+---@field RenderOverride fun(self: FpbRenderEntity, flags: number|nil): nil

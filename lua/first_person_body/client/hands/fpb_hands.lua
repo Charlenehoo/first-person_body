@@ -198,6 +198,7 @@ function FpbHands:Ensure(ply)
         ))
         return nil
     end
+    ---@cast prop FpbRenderEntity
 
     prop:SetModel(model)
     log.Info(string.format(
@@ -211,6 +212,17 @@ function FpbHands:Ensure(ply)
     prop:SetRenderBounds(RENDER_BOUNDS_MIN, RENDER_BOUNDS_MAX)
     prop:SetPos(source:GetPos())
     prop:SetAngles(source:GetAngles())
+
+    -- Like FpbBody, FpbHands must stay visible normally but must not write into
+    -- flashlight/projected texture shadow maps a second time.
+    prop.RenderOverride = function(ent, flags)
+        if flags and bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0 then return end
+        if flags then
+            ent:DrawModel(flags)
+        else
+            ent:DrawModel()
+        end
+    end
 
     -- Clientside props report zero bones until SetupBones has run once.
     prop:SetupBones()
