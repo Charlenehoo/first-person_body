@@ -159,7 +159,7 @@ lua/
 - `fpb_eye_origin_forward_offset`：默认 `0`，范围 `-32`–`32`；从当前相机基点沿相机 forward
   移动原点，正数向前、负数向后。`fpb_debug_native_camera_origin` 为 `0` 时基点是 eyes 附件；
   为 `1` 时基点是原生 `ply:EyePos()`，但前向 offset 仍然生效。
-- `fpb_aim_smoothing_tau`：默认 `0`，范围 `0`–`0.25` 秒，不存档。`0` 保持精确补偿；
+- `fpb_aim_smoothing_tau`：默认 `0`，范围 `0`–`0.25` 秒，客户端存档。`0` 保持精确补偿；
   正数对最终写入 cmd 的 aim angles 做一阶低通，`alpha = 1 - exp(-dt / tau)`，再用
   `LerpAngle(alpha, smoothed, target)` 插值。相机角仍按鼠标差分更新，`_lastAimAngles` 保存
   实际写出的平滑结果，避免残差污染相机；它只平滑 aim 输出，会让高速转动时的射击方向滞后于

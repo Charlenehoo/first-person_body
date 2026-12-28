@@ -60,7 +60,7 @@ FpbConfig.ConVars = {
     },
     fpb_aim_smoothing_tau = {
         default = "0",
-        save = false,
+        save = true,
         help = "Experimental: first-order smoothing time constant in seconds for aim angles written to cmd (0 keeps exact compensation; larger reduces aim jitter but delays the shot direction during fast turns)",
         min = 0,
         max = 0.25,
