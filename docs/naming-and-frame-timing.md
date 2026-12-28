@@ -204,8 +204,8 @@ Render Hook Order（主渲染）
 
 5. **可选的 aim angle 一阶平滑**
 
-   `fpb_aim_smoothing_tau` 默认 `0`，此时 `FpbAimCompensation` 仍直接把由命中点解算出的
-   `aimAngles` 写入 cmd，代码路径与旧行为一致。设为正数（范围 `0`–`0.25` 秒）时，只对写入 cmd
+   `fpb_aim_smoothing_tau` 默认 `0.1`；设为 `0` 时 `FpbAimCompensation` 直接把由命中点解算出的
+   `aimAngles` 写入 cmd，保持精确补偿。设为正数（范围 `0`–`0.25` 秒）时，只对写入 cmd
    的 aim angles 做 `alpha = 1 - exp(-dt / tau)` 的一阶低通（用 `LerpAngle(alpha, smoothed, target)`
    插值），`_cameraAngles` 仍由 raw cmd 与 `_lastAimAngles` 的差分更新，`_smoothedAimAngles`
    单独保存输出状态。
