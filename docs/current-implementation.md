@@ -19,8 +19,10 @@
   参考 MOD 遗留的静态根骨名单；隐藏/显示与 mappable API 共用同一份 mapping。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
   `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
-- **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆，也不让
-  Body/Hands prop 自己投阴影。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
+- **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆。
+  `FpbBody.RenderOverride` 只跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，避免 FpbBody 在
+  flashlight／projected texture 的 shadow depth pass 中重复投出玩家影子；其他 pass 仍正常
+  `DrawModel(flags)`。第一人称 active 且 `fpb_body_shadow` 为 true 时，FPB 临时把
   `cl_drawownshadow` 设为 1，让本地 Player 自己绘制阴影；离开 active 或 Shutdown 时恢复此前值。
 - **`CalcView` 原点与原始 `EyePos` 不同**：射击射线的对齐由调用方自行处理，不在本模块范围内。
 - **基础状态抑制**：`App:IsFirstPersonActive` 在死亡、观察者、布娃娃或第三人称时关闭

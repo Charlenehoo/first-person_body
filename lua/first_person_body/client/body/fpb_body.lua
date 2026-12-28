@@ -298,6 +298,7 @@ end
 function FpbBody:_Create(ply, model)
     local body = ents.CreateClientProp(model)
     if not IsValid(body) then return nil end
+    ---@cast body FpbBodyRenderEntity
 
     body:SetModel(model)
     body:DestroyShadow()
@@ -305,6 +306,18 @@ function FpbBody:_Create(ply, model)
     body:PhysicsDestroy()
     body:SetParent(ply)
     body:SetRenderBounds(self._config.RenderBoundsMin, self._config.RenderBoundsMax)
+
+    -- DestroyShadow does not affect flashlight/projected texture shadow maps.
+    -- FpbBody is only the Player's visual duplicate and must not cast those
+    -- shadows a second time. Keep the normal draw, skip only shadow depth.
+    body.RenderOverride = function(ent, flags)
+        if flags and bit.band(flags, STUDIO_SHADOWDEPTHTEXTURE) ~= 0 then return end
+        if flags then
+            ent:DrawModel(flags)
+        else
+            ent:DrawModel()
+        end
+    end
 
     -- Clientside props report zero bones until SetupBones has run once.
     -- Apply the current hand visibility mode before attaching the sync callback.
