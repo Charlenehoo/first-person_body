@@ -132,14 +132,20 @@ hook.Add("PostDrawPlayerHands", "FirstPersonBody.DebugHandBones", function(hands
         end
 
         print(string.format(
-            "[FPB][HandBone] id=%d name=%s handPos=%s handAng=%s playerId=%s playerPos=%s playerAng=%s",
+            "[FPB][HandBone] id=%d name=%s handPos=%s handAng=%s playerId=%s playerPos=%s playerAng=%s usedAny=%s hitbox=%s attachment=%s vertex=%s merge=%s procedural=%s",
             i,
             name,
             FormatVector(handPos),
             FormatAngle(handAng),
             playerBone ~= nil and tostring(playerBone) or "nil",
             FormatVector(playerPos),
-            FormatAngle(playerAng)
+            FormatAngle(playerAng),
+            tostring(hands:BoneHasFlag(i, BONE_USED_BY_ANYTHING)),
+            tostring(hands:BoneHasFlag(i, BONE_USED_BY_HITBOX)),
+            tostring(hands:BoneHasFlag(i, BONE_USED_BY_ATTACHMENT)),
+            tostring(hands:BoneHasFlag(i, BONE_USED_BY_VERTEX_MASK)),
+            tostring(hands:BoneHasFlag(i, BONE_USED_BY_BONE_MERGE)),
+            tostring(hands:BoneHasFlag(i, BONE_ALWAYS_PROCEDURAL))
         ))
     end
 end)

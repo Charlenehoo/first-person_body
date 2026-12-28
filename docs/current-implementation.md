@@ -68,6 +68,11 @@
   源 Hands 复制完整骨骼矩阵，并手动绘制同一个 FpbHands 实体。刷新期间不调用源 Hands 的
   `SetupBones()`，避免撤销 GCAL 的覆盖；不隐藏、不删除、不重建 FpbHands。原版 VManip Base
   暂未接入这一路径，详见 [known-issues.md](known-issues.md)。
+- **骨骼复制尊重引擎可写性**：`FpbHands` 逐骨复制前检查 `BONE_USED_BY_ANYTHING`，并拒绝只有
+  `BONE_USED_BY_BONE_MERGE`、不含 hitbox／attachment／任意顶点 LOD 标记的纯合并辅助骨。
+  `kassar_arms.mdl` 的 `L_Wrist`／`R_Wrist` 就属于此类：`GetBoneMatrix` 能返回矩阵，但对它们
+  调用 `SetBoneMatrix` 会报 “Bone is unwriteable”。它们的 `Ulna` 扭转骨仍有顶点／hitbox 标记，
+  且由引擎程序化计算，仍按原逻辑复制。`FpbBody` 同样先检查 `BONE_USED_BY_ANYTHING` 再读取/写入。
 - **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
   `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
   [known-issues.md](known-issues.md)。当前暂不修复。

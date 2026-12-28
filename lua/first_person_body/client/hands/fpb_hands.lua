@@ -75,6 +75,26 @@ function FpbHands:_HasRecentPlayerHandsPath(weapon)
         and self._lastPlayerHandsWeapon == weapon:GetClass()
 end
 
+--- Whether copying a source matrix to this bone is meaningful and allowed.
+--- GMod rejects SetBoneMatrix on bones that do not satisfy the engine's bone
+--- usage mask. Some imported hand models contain helper bones that only carry
+--- BONE_USED_BY_BONE_MERGE (for example kassar_arms' L_Wrist/R_Wrist), and
+--- bones the engine no longer considers used at runtime; those can still
+--- return a matrix from GetBoneMatrix but fail when written.
+---@param ent Entity
+---@param bone integer
+---@return boolean
+local function IsBoneCopyable(ent, bone)
+    if not ent:BoneHasFlag(bone, BONE_USED_BY_ANYTHING) then return false end
+
+    -- BONE_USED_BY_ANYTHING also includes BONE_USED_BY_BONE_MERGE. Merge-only
+    -- helper bones are not part of the rendered skeleton and must not be used
+    -- to decide whether SetBoneMatrix is safe.
+    return ent:BoneHasFlag(bone, BONE_USED_BY_HITBOX)
+        or ent:BoneHasFlag(bone, BONE_USED_BY_ATTACHMENT)
+        or ent:BoneHasFlag(bone, BONE_USED_BY_VERTEX_MASK)
+end
+
 ---@param prop Entity
 ---@param boneCount integer
 function FpbHands:_BuildBonePositions(prop, boneCount)
@@ -96,7 +116,9 @@ function FpbHands:_BuildBonePositions(prop, boneCount)
     for i = 0, count - 1 do
         local sourceMatrix = source:GetBoneMatrix(i)
 
-        if sourceMatrix then prop:SetBoneMatrix(i, sourceMatrix) end
+        if sourceMatrix and IsBoneCopyable(prop, i) then
+            prop:SetBoneMatrix(i, sourceMatrix)
+        end
     end
 end
 

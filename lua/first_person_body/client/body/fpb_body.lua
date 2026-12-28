@@ -227,6 +227,20 @@ function FpbBody:IsBoneHiddenStatic(ent, bone)
     return false
 end
 
+--- Some exported player models contain merge-only helper bones that still
+--- return a matrix from GetBoneMatrix but are rejected by SetBoneMatrix.
+--- Only bones that participate in rendering/attachment are copied.
+---@param ent Entity
+---@param bone integer
+---@return boolean
+local function IsBoneCopyable(ent, bone)
+    if not ent:BoneHasFlag(bone, BONE_USED_BY_ANYTHING) then return false end
+
+    return ent:BoneHasFlag(bone, BONE_USED_BY_HITBOX)
+        or ent:BoneHasFlag(bone, BONE_USED_BY_ATTACHMENT)
+        or ent:BoneHasFlag(bone, BONE_USED_BY_VERTEX_MASK)
+end
+
 ---@param body Entity
 ---@param boneCount integer
 function FpbBody:_BuildBonePositions(body, boneCount)
@@ -260,7 +274,7 @@ function FpbBody:_BuildBonePositions(body, boneCount)
     -- Head bones are copied from the Player's current pose and then written
     -- with zero scale, so their hidden state follows the Body's pose every pass.
     for _, i in ipairs(updateIndices) do
-        local bodyBoneMatrix = body:GetBoneMatrix(i)
+        local bodyBoneMatrix = IsBoneCopyable(body, i) and body:GetBoneMatrix(i)
         if bodyBoneMatrix then
             ply:CopyBoneMatrix(i, playerBoneMatrix)
             bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
