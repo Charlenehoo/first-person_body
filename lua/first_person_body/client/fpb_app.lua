@@ -11,8 +11,6 @@ local FpbRawViewPreprocessorClass = include("first_person_body/client/camera/fpb
 local FpbViewStateClass = include("first_person_body/client/camera/fpb_view_state.lua")
 local FpbRepresentationClass = include("first_person_body/client/fpb_representation.lua")
 
-local hideNativeHandsConVar = FpbConfigClass.GetConVar("fpb_hide_native_hands")
-
 ---@class FirstPersonBody
 ---@field private _handBoneSet FpbHandBoneSet
 ---@field private _body FpbBody
@@ -66,28 +64,6 @@ end
 ---@return boolean
 function App:IsFirstPersonActive(ply)
     return self._representation:IsFirstPersonActive(ply)
-end
-
---- Whether GMod's native hands draw should be skipped for this player. Only
---- the default hands render call is suppressed; the gmod_hands entity remains
---- alive, keeps receiving viewmodel updates and remains the pose source for
---- FpbHands. PostDrawPlayerHands still runs, so GCAL/FPB late refreshes and
---- other post-hands consumers are preserved.
----@param hands Entity|nil
----@param ply Player|nil
----@return boolean
-function App:ShouldHideNativeHands(hands, ply)
-    if not hideNativeHandsConVar:GetBool() then return false end
-    if not ply or ply ~= LocalPlayer() then return false end
-    if not self:IsFirstPersonActive(ply) or ply:InVehicle() then return false end
-
-    local fpbHands = self._hands:Get()
-    if not fpbHands or not hands or not hands:IsValid() then return false end
-
-    local source = self._hands:GetSource(ply)
-    if not source or source ~= hands then return false end
-
-    return fpbHands:GetModel() == hands:GetModel()
 end
 
 --- Returns the full hand/body mapping record, including an invalid result and

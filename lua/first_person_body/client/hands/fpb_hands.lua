@@ -6,13 +6,46 @@
 ---@field private _lastPlayerHandsFrame integer|nil
 ---@field private _lastPlayerHandsWeapon string|nil
 ---@field private _viewState FpbViewState
+---@field private _renderOverrideSource Entity|nil
 local FpbHands = {}
 FpbHands.__index = FpbHands
 
 local log = include("first_person_body/client/charlene_log.lua")
+local FpbConfig = include("first_person_body/client/fpb_config.lua")
+local hideNativeHandsConVar = FpbConfig.GetConVar("fpb_hide_native_hands")
 
 local RENDER_BOUNDS_MIN = Vector(-1024, -1024, -1024)
 local RENDER_BOUNDS_MAX = Vector(1024, 1024, 1024)
+
+-- Weak-key registry of the native gmod_hands RenderOverride values displaced
+-- by FPB. The override stays on the entity while FpbHands is active so the
+-- native hands keep their animation and callbacks, but no draw is emitted.
+local displacedSourceOverrides = setmetatable({}, { __mode = "k" })
+
+local function SuppressNativeHandsRender() end
+
+---@param source Entity
+local function InstallSourceRenderOverride(source)
+    if not IsValid(source) then return end
+    ---@cast source FpbRenderEntity
+    if source.RenderOverride == SuppressNativeHandsRender then return end
+
+    displacedSourceOverrides[source] = { override = source.RenderOverride }
+    source.RenderOverride = SuppressNativeHandsRender
+end
+
+---@param source Entity|nil
+local function RestoreSourceRenderOverride(source)
+    if not source or not IsValid(source) then return end
+    ---@cast source FpbRenderEntity
+    local saved = displacedSourceOverrides[source]
+    if not saved then return end
+
+    if source.RenderOverride == SuppressNativeHandsRender then
+        source.RenderOverride = saved.override
+    end
+    displacedSourceOverrides[source] = nil
+end
 
 ---@param viewState FpbViewState
 ---@return FpbHands
@@ -25,6 +58,7 @@ function FpbHands.new(viewState)
         _lastPlayerHandsFrame = nil,
         _lastPlayerHandsWeapon = nil,
         _viewState = viewState,
+        _renderOverrideSource = nil,
     }, FpbHands)
 end
 
@@ -191,6 +225,27 @@ function FpbHands:GetSource(ply)
     return source
 end
 
+---@param source Entity|nil
+---@param hide boolean
+function FpbHands:_SyncSourceRenderOverride(source, hide)
+    local previous = self._renderOverrideSource
+    if previous and previous ~= source then
+        RestoreSourceRenderOverride(previous)
+        self._renderOverrideSource = nil
+    end
+
+    if not hide or not source or not IsValid(source) then
+        if self._renderOverrideSource then
+            RestoreSourceRenderOverride(self._renderOverrideSource)
+            self._renderOverrideSource = nil
+        end
+        return
+    end
+
+    InstallSourceRenderOverride(source)
+    self._renderOverrideSource = source
+end
+
 ---@param ply Player
 ---@return Entity|nil
 function FpbHands:Ensure(ply)
@@ -208,6 +263,7 @@ function FpbHands:Ensure(ply)
     end
 
     if IsValid(self._entity) and self._entity:GetModel() == model then
+        self:_SyncSourceRenderOverride(source, hideNativeHandsConVar:GetBool())
         return self._entity
     end
 
@@ -258,6 +314,7 @@ function FpbHands:Ensure(ply)
     end)
 
     self._entity = prop
+    self:_SyncSourceRenderOverride(source, hideNativeHandsConVar:GetBool())
     return prop
 end
 
@@ -267,6 +324,10 @@ function FpbHands:Get()
 end
 
 function FpbHands:Clear()
+    if self._renderOverrideSource then
+        RestoreSourceRenderOverride(self._renderOverrideSource)
+        self._renderOverrideSource = nil
+    end
     if IsValid(self._entity) then
         self._entity:Remove()
     end

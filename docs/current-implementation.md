@@ -72,12 +72,13 @@
   源 Hands 复制完整骨骼矩阵，并手动绘制同一个 FpbHands 实体。刷新期间不调用源 Hands 的
   `SetupBones()`，避免撤销 GCAL 的覆盖；不隐藏、不删除、不重建 FpbHands。原版 VManip Base
   暂未接入这一路径，详见 [known-issues.md](known-issues.md)。
-- **隐藏原生 hands**：FPB 第一人称 active、非载具、FpbHands 有效且模型与源 Hands 一致时，
-  `PreDrawPlayerHands` hook 返回 `true`，让 GMod 跳过默认的 `hands:DrawModel(flags)`。原生
-  `gmod_hands` 实体不删除、不设置 `NoDraw`，仍作为姿势与动画来源；GMod 在该分支之后仍会调用
-  `PostDrawPlayerHands`，因此 GCAL、FPB 的延后刷新与血液模组的 Post hook 仍会执行。若其他
-  模组在自己的 `PreDrawPlayerHands` hook 中返回或依赖后续 hook，仍需单独验证；其他模组显式
-  `hands:DrawModel()` 也会绕过这一隐藏。
+- **隐藏原生 hands**：`FpbHands` 有效且 `fpb_hide_native_hands` 开启时，在原生 `gmod_hands`
+  实体上安装一个空的 `RenderOverride`，让 GMod 的 `PostDrawViewModel` 以及显式调用
+  `hands:DrawModel()` 的模组都只跳过绘制。原生实体不删除、不设置 `NoDraw`，动画、骨骼姿势与
+  所有 `PreDrawPlayerHands`／`PostDrawPlayerHands` hooks 仍照常执行，因此 GCAL 的动画渲染和
+  延后刷新不会被短路。原始 `RenderOverride` 会被保存；FPB 停用、Hands provider 消失、切换
+  源实体或关闭该 ConVar 时恢复。若其他模组在激活期间覆盖该 override，FPB 下次 `Ensure` 会
+  重新安装并保存最新的原值；原生 hands 的视觉所有权由最后安装者决定。
 - **骨骼复制尊重引擎可写性**：`FpbHands` 逐骨复制前检查 `BONE_USED_BY_ANYTHING`，并拒绝只有
   `BONE_USED_BY_BONE_MERGE`、不含 hitbox／attachment／任意顶点 LOD 标记的纯合并辅助骨。
   `kassar_arms.mdl` 的 `L_Wrist`／`R_Wrist` 就属于此类：`GetBoneMatrix` 能返回矩阵，但对它们
@@ -201,7 +202,8 @@ lua/
 - `fpb_body_shadow`：默认 `1`；第一人称 active 时让本地 Player 使用自身阴影，对应临时设置
   `cl_drawownshadow 1`。Body/Hands prop 本身仍禁用阴影，不创建额外 shadow entity。
 - `fpb_hide_native_hands`：默认 `1`；FPB 接管手部显示时隐藏 GMod 原生 `gmod_hands` 绘制，
-  但保留实体和动画姿势更新。设为 `0` 可同时显示原生 hands 与 FpbHands，用于 A/B 对比。
+  但保留实体、hook 与动画姿势更新。实现方式是临时替换原生 hands 的 `RenderOverride`；设为
+  `0` 可同时显示原生 hands 与 FpbHands，用于 A/B 对比。
 - `fpb_vehicle_yawlock`：默认 `1`；载具内对 `CUserCmd` 的 yaw 做 EC2 风格的夹紧，中心为渲染身体
   的朝向（pod 为 0，其余为 90），不改变 pitch/roll。
 - `fpb_vehicle_yawlock_max`：默认 `65`，范围 `5`–`180`；载具 yaw 相对中心的最大允许偏转角。

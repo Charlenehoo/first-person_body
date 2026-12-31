@@ -13,7 +13,6 @@ local function RemoveHooks()
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncBody")
     hook.Remove("RenderScene", HOOK_PREFIX .. "SyncHands")
     hook.Remove("PostDrawPlayerHands", HOOK_PREFIX .. "DrawHandsAfterPlayerHands")
-    hook.Remove("PreDrawPlayerHands", HOOK_PREFIX .. "HideNativeHands")
     hook.Remove("CalcView", HOOK_PREFIX .. "CalcView")
     hook.Remove("CalcViewModelView", HOOK_PREFIX .. "CalcViewModelView")
     hook.Remove("CreateMove", HOOK_PREFIX .. "CreateMove")
@@ -82,10 +81,6 @@ local function StartFirstPersonBody()
         function(hands, vm, ply, weapon, flags)
             instance:_DrawHandsAfterPlayerHands(hands, vm, ply, weapon, flags)
         end)
-
-    hook.Add("PreDrawPlayerHands", HOOK_PREFIX .. "HideNativeHands", function(hands, _, ply)
-        if instance:ShouldHideNativeHands(hands, ply) then return true end
-    end)
 
     hook.Add("CalcView", HOOK_PREFIX .. "CalcView", function(ply, origin, angles, fov, znear, zfar)
         return instance:_CalcView(ply, origin, angles, fov, znear, zfar)

@@ -42,7 +42,7 @@ FpbConfig.ConVars = {
     fpb_hide_native_hands = {
         default = "1",
         save = true,
-        help = "Hide GMod's native gmod_hands rendering while FPB renders FpbHands; the native hands entity stays alive and keeps updating for pose reference (0 shows both hands for comparison)",
+        help = "Hide GMod's native gmod_hands rendering via a temporary RenderOverride while FPB renders FpbHands; the native hands entity, hooks and animation stay alive for pose reference (0 shows both hands for comparison)",
         min = 0,
         max = 1,
     },
