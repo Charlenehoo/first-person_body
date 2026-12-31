@@ -15,7 +15,7 @@
 ---@field private _playerBoneMatrix VMatrix
 ---@field private _syncBoneIndices integer[]|nil
 ---@field private _hideHandBones boolean
----@field private _manipulatedHandBones table<integer, boolean>|nil
+---@field private _hiddenHandBones table<integer, boolean>|nil
 ---@field private _hiddenHeadBones table<integer, boolean>|nil
 local FpbBody = {}
 FpbBody.__index = FpbBody
@@ -26,6 +26,7 @@ local FpbConfig = include("first_person_body/client/fpb_config.lua")
 local debugAngularVelocityConVar = FpbConfig.GetConVar("fpb_debug_body_angular_velocity")
 
 local HEAD_HIDE_BONE_NAME = "ValveBiped.Bip01_Neck1"
+local BODY_HIDE_PARK_DISTANCE = 32
 
 ---@param ent Entity
 ---@param root integer
@@ -86,29 +87,27 @@ function FpbBody.new(config, handBoneSet, viewState)
         _playerBoneMatrix = Matrix(),
         _syncBoneIndices = nil,
         _hideHandBones = true,
-        _manipulatedHandBones = nil,
+        _hiddenHandBones = nil,
         _hiddenHeadBones = nil,
     }, FpbBody)
 end
 
---- Applies the current hand visibility mode to the Body. The hidden set is
---- the closed Body arm subtree derived from the Hands skeleton; when Hands is
---- not active the whole Body arm region is restored and left visible.
+--- Refreshes the Body's hidden hand-bone set from the current Hand mapping.
+--- Hidden head and hand bones are parked at a common point behind the camera
+--- in _BuildBonePositions. No persistent bone manipulation is used: zero or
+--- NaN scaling can leave collapsed vertices/triangles in front of the camera
+--- or throw mixed-weight vertices to the world origin. The hidden set is the
+--- closed Body arm subtree derived from the Hands skeleton; when Hands is not
+--- active the whole Body arm region is visible.
 ---@param body Entity
-function FpbBody:_ApplyHandBoneVisibility(body)
-    local previous = self._manipulatedHandBones
+function FpbBody:_RefreshHiddenHandBones(body)
+    local previous = self._hiddenHandBones
     local previousCount = previous and table.Count(previous) or 0
-    if previous then
-        local normal = Vector(1, 1, 1)
-        for bone in pairs(previous) do
-            body:ManipulateBoneScale(bone, normal)
-        end
-        self._manipulatedHandBones = nil
-    end
+    self._hiddenHandBones = nil
 
     if not self._hideHandBones then
         log.Info(string.format(
-            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=false restored=%d",
+            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=false previous=%d",
             tostring(body:GetModel()),
             previousCount
         ))
@@ -119,7 +118,7 @@ function FpbBody:_ApplyHandBoneVisibility(body)
     if not handBones then
         local info = self._handBoneSet:GetMappingInfo(body)
         log.Info(string.format(
-            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true mappingInvalid reason=%s handsModel=%s restored=%d",
+            "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true mappingInvalid reason=%s handsModel=%s previous=%d",
             tostring(body:GetModel()),
             tostring(info and info.reason),
             tostring(self._handBoneSet:GetHandsModel()),
@@ -128,26 +127,19 @@ function FpbBody:_ApplyHandBoneVisibility(body)
         return
     end
 
-    local nan = 0 / 0
-    local nanScale = Vector(nan, nan, nan)
-    local applied = {}
-    for bone in pairs(handBones) do
-        body:ManipulateBoneScale(bone, nanScale)
-        applied[bone] = true
-    end
-    self._manipulatedHandBones = applied
+    self._hiddenHandBones = handBones
     log.Info(string.format(
-        "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true handsModel=%s hidden=%d restored=%d",
+        "[FPB][HandsDebug] Body Apply: bodyModel=%s hide=true handsModel=%s hidden=%d previous=%d",
         tostring(body:GetModel()),
         tostring(self._handBoneSet:GetHandsModel()),
-        table.Count(applied),
+        table.Count(handBones),
         previousCount
     ))
 end
 
 --- Selects the fixed `ValveBiped.Bip01_Neck1` subtree as the Body head hide
 --- set. These bones keep syncing the Player's current pose and are written
---- with zero scale in _BuildBonePositions.
+--- at the shared behind-camera park position in _BuildBonePositions.
 function FpbBody:SetHiddenHeadBone()
     local body = self:Get()
     if not body then
@@ -186,7 +178,7 @@ function FpbBody:IsBoneHidden(ent, bone)
     local name = self._handBoneSet:ResolveBoneName(ent, bone)
     if not name then return false end
 
-    for hiddenIndex in pairs(self._manipulatedHandBones or {}) do
+    for hiddenIndex in pairs(self._hiddenHandBones or {}) do
         if body:GetBoneName(hiddenIndex) == name then return true end
     end
     for hiddenIndex in pairs(self._hiddenHeadBones or {}) do
@@ -256,34 +248,43 @@ function FpbBody:_BuildBonePositions(body, boneCount)
     local count = math.min(boneCount, ply:GetBoneCount())
     local updateIndices = self._syncBoneIndices
     local headBones = self._hiddenHeadBones
+    local hiddenHandBones = self._hiddenHandBones
     if not updateIndices then
-        -- Hands use a persistent NaN manipulation and are skipped. Head bones
-        -- stay in this list: they need the Player's pose before zeroing scale.
+        -- Both hidden head and hand bones stay in this list: they need the
+        -- Player's pose before their translation is parked behind the camera.
         updateIndices = {}
-        local handBones = self._hideHandBones and self._handBoneSet:GetHiddenBoneSet(body) or nil
         for i = 0, count - 1 do
-            if not (handBones and handBones[i]) then
-                updateIndices[#updateIndices + 1] = i
-            end
+            updateIndices[#updateIndices + 1] = i
         end
         self._syncBoneIndices = updateIndices
     end
 
     local playerBoneMatrix = self._playerBoneMatrix
 
-    -- Head bones are copied from the Player's current pose and then written
-    -- with zero scale, so their hidden state follows the Body's pose every pass.
+    -- Hidden head and hand bones get the Player's rotation but a single world
+    -- position behind the camera. Unlike NaN/zero scale, this removes even
+    -- degenerate triangles made from hidden-only bones from the first-person
+    -- view and never throws mixed-weight vertices to the world origin.
+    local viewAngles = self._lastTransformAngles
+    local hidePosition
+    if viewAngles then
+        hidePosition = body:GetPos() - viewAngles:Forward() * BODY_HIDE_PARK_DISTANCE
+    else
+        hidePosition = body:GetPos() - body:GetForward() * BODY_HIDE_PARK_DISTANCE
+    end
+
     for _, i in ipairs(updateIndices) do
         local bodyBoneMatrix = IsBoneCopyable(body, i) and body:GetBoneMatrix(i)
         if bodyBoneMatrix then
             ply:CopyBoneMatrix(i, playerBoneMatrix)
-            bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
-            bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
-            if headBones and headBones[i] then
-                bodyBoneMatrix:SetScale(Vector(0, 0, 0))
+            local isHidden = (hiddenHandBones and hiddenHandBones[i]) or (headBones and headBones[i])
+            if isHidden then
+                bodyBoneMatrix:SetTranslation(hidePosition)
             else
-                bodyBoneMatrix:SetScale(Vector(1, 1, 1))
+                bodyBoneMatrix:SetTranslation(playerBoneMatrix:GetTranslation())
             end
+            bodyBoneMatrix:SetAngles(playerBoneMatrix:GetAngles())
+            bodyBoneMatrix:SetScale(Vector(1, 1, 1))
             body:SetBoneMatrix(i, bodyBoneMatrix)
         end
     end
@@ -298,7 +299,7 @@ function FpbBody:_Destroy()
     self._model = nil
     self._callbackId = nil
     self._syncBoneIndices = nil
-    self._manipulatedHandBones = nil
+    self._hiddenHandBones = nil
     self._hiddenHeadBones = nil
     self._lastTransformAngles = nil
     self._lastTransformFrame = nil
@@ -341,7 +342,7 @@ function FpbBody:_Create(ply, model)
     -- Clientside props report zero bones until SetupBones has run once.
     -- Apply the current hand visibility mode before attaching the sync callback.
     body:SetupBones()
-    self:_ApplyHandBoneVisibility(body)
+    self:_RefreshHiddenHandBones(body)
     body:SetupBones()
     self._callbackId = body:AddCallback("BuildBonePositions", function(ent, boneCount)
         self:_BuildBonePositions(ent, boneCount)
@@ -391,9 +392,9 @@ function FpbBody:Clear()
     self:_Destroy()
 end
 
---- Switches hand/arm visibility on the existing Body. Changing the mode
---- invalidates the cached sync index list so the next BuildBonePositions pass
---- either skips hand bones (hidden) or updates all bones (vehicle mode).
+--- Switches hand/arm visibility on the existing Body and refreshes the hidden
+--- hand-bone set. Hand bones stay in the sync list so they can receive the
+--- Player pose before the behind-camera park write.
 ---@param hidden boolean
 function FpbBody:SetHideHandBones(hidden)
     hidden = hidden == true
@@ -404,7 +405,7 @@ function FpbBody:SetHideHandBones(hidden)
 
     local body = self:Get()
     if body then
-        self:_ApplyHandBoneVisibility(body)
+        self:_RefreshHiddenHandBones(body)
     end
 end
 

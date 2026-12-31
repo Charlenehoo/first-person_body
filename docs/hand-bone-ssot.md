@@ -164,7 +164,9 @@ hook.Run("FirstPersonBody.HandBoneVisibilityChanged", player, change)
 
 - 每个 `(Hands model, Body model)` 只构建一次 mapping。
 - `FpbBody` 的可见性与同步索引都使用 `GetMapping.hiddenSet`；不再使用静态根骨表。
-- 切换隐藏/显示时，先恢复上一次操作过的 scale，再按当前 hiddenSet 设置 NaN；`BuildBonePositions` 同步跳过 hiddenSet。
+- 切换隐藏/显示时，只刷新 `FpbBody` 的 `_hiddenHandBones` 集合；隐藏集合与头部骨一样留在
+  `BuildBonePositions` 同步列表中，每帧复制 Player 旋转后 park 到相机后方 32 units。
+  不再使用 NaN/零缩放，也不再跳过隐藏手骨的同步。
 - `fpb_debug_hand_boundary` 打印 mapping：valid/reason、branch 数量与 size、topologyMatches、boundary 名称、hidden/region/mappable/差集名单。
 - `fpb_debug_hand_bones` 仍用于打印 Hands 与 Player 的骨骼对照。
 
@@ -208,10 +210,6 @@ Spine4      mappableStatic false active false
 
 ### 隐藏集合一致性
 
-在正常第一人称、`FpbHands` 有效时，比较 Body 上的 NaN scale 与 `IsBodyBoneHiddenStatic` 集合：
-
-```text
-lua_run_cl local p=LocalPlayer(); local b=FirstPersonBody:GetBody(); if not IsValid(b) then print("no body") return end; local function isnan(v) return v.x~=v.x or v.y~=v.y or v.z~=v.z end; local bad=0; for i=0,p:GetBoneCount()-1 do local hiddenStatic=FirstPersonBody:IsBodyBoneHiddenStatic(p,i); local hidden=isnan(b:GetManipulateBoneScale(i) or Vector(1,1,1)); if hiddenStatic~=hidden then bad=bad+1; print("mismatch",i,p:GetBoneName(i),hiddenStatic,hidden) end end; print("hiddenStatic-vs-hidden mismatches",bad)
-```
-
-预期在正常第一人称 Body 上 `hiddenStatic-vs-hidden mismatches 0`。
+正常第一人称、`FpbHands` 有效时，Hidden 集合内的可写头骨与手骨应共享同一个相机后方
+park translation；不可写辅助骨会被跳过。可通过 `IsBodyBoneHiddenStatic` /
+`IsBodyBoneHidden` 核对隐藏集合，并在运行时观察主视图不再出现 Body 头/手臂残片。

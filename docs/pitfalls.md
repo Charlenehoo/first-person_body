@@ -5,16 +5,18 @@
 本文记录 Body 头部隐藏、出载具瞬间的四臂 seam，以及 Tool Gun viewmodel FOV 的排查结论。
 这些结论对应的实现已经进入 `main`。
 
-## 1. Body 头部隐藏
+## 1. Body 头部和手臂隐藏
 
 ### 最终实现
 
-- 固定隐藏根为 `ValveBiped.Bip01_Neck1`，遍历其完整子树；Breen 上这棵子树是
-  `Neck1`、`Head1`、`forward` 三根骨。
-- 头部骨仍然留在每帧同步列表中。`BuildBonePositions` 里先复制 Player 当前骨骼矩阵的
-  平移和旋转，再把该次矩阵的 scale 设为 `(0, 0, 0)`，然后 `SetBoneMatrix` 写回。
-- 手部仍走原来的 NaN 路径：`ManipulateBoneScale(bone, Vector(nan, nan, nan))` 设置一次，
-  隐藏的手骨从同步列表排除。
+- 头部固定隐藏根为 `ValveBiped.Bip01_Neck1`，遍历其完整子树；Breen 上这棵子树是
+  `Neck1`、`Head1`、`forward` 三根骨。手部隐藏集合继续由 Hands/Body mapping 推导。
+- 头部与手部隐藏集合都留在每帧同步列表中。`BuildBonePositions` 里先复制 Player 当前
+  骨骼的旋转，再把隐藏骨的 translation 写到同一个当前相机后方点（沿视线向后 32 units），
+  scale 保持 `(1, 1, 1)`，然后 `SetBoneMatrix` 写回。不再使用 NaN 或零缩放。
+- 这样既不会把 NaN 混合权重顶点甩到世界原点，也不会像零缩放那样让纯隐藏骨三角形
+  残留在镜头前方。辅助视图剔除会让 FpbBody 在镜子／RT 中不绘制，由 Player 世界模型接管，
+  从而避开 Park 混合权重三角面在辅助视图中的可见问题。
 - `IsBodyBoneHidden` 查询当前手部隐藏集合与 `Neck1` 子树的并集；静态查询同样固定查找
   `Neck1`。模型没有 `Neck1` 时不会回退到猜测的骨。
 
@@ -39,18 +41,18 @@
    当前姿势。
 
 这里有一个容易混淆的点：**`ManipulateBoneScale` 本身是持久状态，并不需要每帧设置**。
-当前手部 NaN 只设置一次就能一直隐藏，就是证明。即使每帧重复调用同一组合的零缩放，
+此前手部 NaN 只设置一次就能一直隐藏，就是证明。即使每帧重复调用同一组合的零缩放，
 只要根仍是 `Head1` 且继续跳过 Player 姿势同步，问题仍然存在。
 
-最终实现之所以每个 `BuildBonePositions` 都设置零缩放，是因为它每轮都要用 Player 当前
-矩阵覆盖头部骨；这次 `SetBoneMatrix` 之后，缩放必须跟当前矩阵一起重新写入。也就是
-“每轮复制 Player 姿势和零缩放矩阵”这一整体，而不是“zeroVector 必须每帧设置”。
+当时采用零缩放矩阵时，每个 `BuildBonePositions` 都要重新写入，是因为每轮都要用 Player
+当前矩阵覆盖头部骨。当前已改为 Park；参考实现和当前方案都不使用 NaN。
 
-#### 3. Park 到相机后方
+#### 3. Park 到相机后方（早期头部实验与当前方案）
 
-Park 模仿了参考 First Person Body 3104967124 的普通第一人称路径：把隐藏骨矩阵的
-translation 改到相机后方约 32 units。它适合检查参考 MOD 的渲染取舍，但不适合作为当前
-项目的最终头部隐藏方式。
+早期只对头部尝试 Park 时，Breen 的混合权重顶点会被拉成三角面：正常第一人称主镜头通常
+看不到，但在镜子或 RT Camera 中能看到。由于当前已有独立的辅助视图剔除（FpbBody 在
+辅助视图中整体跳过），这部分可见风险不再落在 Body 上，因此现在重新采用 Park，并同时
+用于头部和手臂隐藏集合。
 
 在 Breen 上，`hidden=53` 的手部 NaN 集合已经覆盖了左右 Clavicle 的完整子树，包括
 `Trapezius`、`Bicep`、`Shoulder` 等参考 MOD 的 garbage 骨。因此把参考 MOD 的
@@ -69,7 +71,9 @@ translation 改到相机后方约 32 units。它适合检查参考 MOD 的渲染
 Bug。参考 MOD 的普通路径同样不把 `Spine4` 放入 park 名单，因此仅照抄名单不能解决
 Breen 的边界权重。
 
-最终采用的零缩放矩阵不会像 Park 那样把混合顶点拉到远处，也不会出现 NaN 的原点碎片。
+参考 First Person Body 3104967124 的 `removeGarbage` 在普通武器下也会把
+`playermodelbones` 中的头部和整条手臂／手指子树 park 到相机后方；它只在自己的 Body
+客户端 prop（玩家模型）上写骨，因此不会遇到自定义 arms 模型上的不可写辅助骨问题。
 
 ### 历史实验
 
@@ -99,7 +103,7 @@ Breen 的边界权重。
 3. 当前帧余下时间 `IsFirstPersonActive` 返回 `false`，相机、瞄准、FOV 同步和实体
    Ensure 全部停掉；
 4. 下一帧才解除 pending，走正常 activation：此时 Body 尚不存在，先创建新的 `FpbHands`，
-   再创建 Body 并应用手部 NaN 隐藏，最后发出 `FirstPersonActiveChanged(active = true)`。
+再创建 Body 并刷新手部隐藏集合，最后发出 `FirstPersonActiveChanged(active = true)`。
 
 如果 Hands 创建或血液迁移造成卡顿，屏幕停留在上一帧原生第一人称画面，而不是四臂
 中间态。无卡顿时这一帧空档很短，但这是为消除该 seam 主动接受的代价。

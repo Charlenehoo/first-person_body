@@ -54,7 +54,9 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 
 - Body 使用 LocalPlayer 当前模型，骨骼矩阵直接复制 Player。
 - 在正常第一人称、载具中或 Hands provider 不可用时，Body 都可能存在；是否隐藏手臂取决于当前表示状态。
-- 当前第一人称 Body 固定隐藏 `ValveBiped.Bip01_Neck1` 子树，在 `BuildBonePositions` 中复制 Player 当前姿势后把隐藏骨的矩阵 scale 写为 0；该隐藏只作用于 Body，不修改 Player 骨骼、Attachment 或命中判定。
+- 当前第一人称 Body 固定隐藏 `ValveBiped.Bip01_Neck1` 子树；显隐集合在 `BuildBonePositions`
+  中复制 Player 当前姿势后 park 到相机后方；该隐藏只作用于 Body，不修改 Player 骨骼、
+  Attachment 或命中判定。
 - 不要调用 `GetBody():Remove()`。
 
 ### `FirstPersonBody:GetHands()`
@@ -88,10 +90,11 @@ change callback。`fpb_disabled` 带 userinfo 标志，服务器可读取该玩�
 
 ### 头部隐藏与 Body 隐藏骨查询
 
-FPB 在第一人称 Body 上固定查找 `ValveBiped.Bip01_Neck1` 并隐藏它的完整子树。头部使用零缩放
-矩阵：在 `BuildBonePositions` 中先复制 Player 当前姿势，再通过 `SetBoneMatrix` 写入 scale 为 0
-的矩阵，不使用 NaN。手骨仍由 Hand mapping 的 NaN bone scale 隐藏并使用独立的隐藏集合。它只
-影响 Body 的视觉几何，不修改 Player 骨骼、Attachment 或服务端命中判定。
+FPB 在第一人称 Body 上固定查找 `ValveBiped.Bip01_Neck1` 并隐藏它的完整子树。头部和手部
+都 park 到相机后方：在 `BuildBonePositions` 中先复制 Player 当前姿势，再通过 `SetBoneMatrix`
+把隐藏骨 translation 写到相机后方 32 units 的共同位置，旋转跟随 Player，不使用 NaN 或零缩放。
+手骨的隐藏集合由 Hand mapping 推导，车辆模式下清空并恢复显示。它只影响 Body 的视觉几何，
+不修改 Player 骨骼、Attachment 或服务端命中判定。
 
 当前 Body 的隐藏规则包括手骨（由 Hands/Body mapping 推导）和固定的 `Neck1` 子树。
 所有隐藏规则通过下面的只读查询暴露，不暴露 FPB 的内部骨骼表；`ent`/`bone` 的约定与手骨查询相同。

@@ -7,18 +7,22 @@
 
 ## MVP 结论
 
-- **移动相机 + 隐藏 Body 头部**：正常第一人称模式下 Body 上的手臂/手骨通过 NaN bone scale
-  隐藏；驾车时恢复并显示 Body 手臂（见下）。`CalcView` 把相机原点设置到玩家的 `eyes` 附件并
-  叠加前向 offset；Body 固定隐藏 `ValveBiped.Bip01_Neck1` 的完整子树。头部使用零缩放矩阵：每次
-  `BuildBonePositions` 先复制 Player 当前姿势，再通过 `SetBoneMatrix` 写入 scale 为 0 的矩阵，
-  避免 NaN 与可见骨混合时把顶点甩向世界原点。该隐藏只作用于客户端 Body，不修改 Player 骨骼、
-  Attachment 或命中判定，也不做 `Body_NoDraw` 姿势混合。
+- **移动相机 + 隐藏 Body 头部和手臂**：正常第一人称模式下 Body 上的手臂/手骨与固定
+  `ValveBiped.Bip01_Neck1` 头部子树都 park 到相机后方；驾车时手臂恢复显示（见下）。
+  `CalcView` 把相机原点设置到玩家的 `eyes` 附件并叠加前向 offset。每次
+  `BuildBonePositions` 先复制 Player 当前姿势，再通过 `SetBoneMatrix` 把隐藏集合的骨骼
+  translation 写为同一个相机后方点（沿当前视线向后 32 units），旋转仍跟随 Player。
+  这避免了 NaN 的原点碎片，也避免零缩放后纯隐藏骨三角形仍残留在镜头前方。辅助视图剔除
+  会让 Body 在镜子／RT 中整体不绘制，由 Player 世界模型接管。
+  该隐藏只作用于客户端 Body，不修改 Player 骨骼、Attachment 或命中判定，也不做
+  `Body_NoDraw` 姿势混合。
   前向 offset 默认已改为 `0`；需要时可通过 `fpb_eye_origin_forward_offset` 恢复，或使用
   `fpb_camera_znear` 调整 CalcView 的近裁剪距离来处理近距离穿模。
   手臂/手骨边界由 `body/fpb_hand_bones.lua` 从 Hands/Body 两棵真实骨架拓扑推导，不再使用
   参考 MOD 遗留的静态根骨名单；隐藏/显示与 mappable API 共用同一份 mapping。
 - **不使用骨骼偏移或 Body 实体偏移**：参考实现里的 `ForwardDistance`、`ViewForwardOffset`、
-  `ViewUpOffset` 等配置已经删除；Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用相机原点。
+  `ViewUpOffset` 等配置已经删除；可见 Body 骨骼直接复制玩家骨骼，Body 实体原点直接使用
+  相机原点。
 - **Body 阴影使用 Player 自身**：Body 与 Player 完全重合，因此不创建 `Body_Shadow_*` 克隆。
   `FpbBody` 与 `FpbHands` 的 `RenderOverride` 都会跳过 `STUDIO_SHADOWDEPTHTEXTURE` 绘制，
   避免视觉副本在 flashlight／projected texture 的 shadow depth pass 中重复投出玩家影子；其他
@@ -80,7 +84,7 @@
   调用 `SetBoneMatrix` 会报 “Bone is unwriteable”。它们的 `Ulna` 扭转骨仍有顶点／hitbox 标记，
   且由引擎程序化计算，仍按原逻辑复制。`FpbBody` 同样先检查 `BONE_USED_BY_ANYTHING` 再读取/写入。
 - **已知问题**：同一 Body 模型下只有 Hands 模型变化且 hidden 保持 `true` 时，Body 的
-  `_manipulatedHandBones` / `_syncBoneIndices` 缓存不会失效，详见
+  `_hiddenHandBones` 隐藏集合不会刷新，详见
   [known-issues.md](known-issues.md)。当前暂不修复。
 
 ## 模块结构
@@ -131,10 +135,9 @@ lua/
   完整子树闭包（包含 BodyExclusive），并按模型对缓存。
 - 骨骼同步循环保留 `body:GetBoneMatrix(i)` 作为 Body 可写骨骼矩阵和有效性检查；
   Player 侧改用 Body 实例复用的 `VMatrix` + `Entity:CopyBoneMatrix`，避免每帧为 Player
-  再分配一份 `VMatrix`。Hands active 时从每帧同步索引列表排除派生 hiddenSet 并用一次性的
-  NaN scale 隐藏；Hands 不 active 时恢复此前操作过的 scale 并把全部骨骼加入同步索引列表。
-  头部集合仍在同步索引中，但在同一回调中复制 Player 当前姿势后写入零缩放矩阵；
-  因此头部零缩放需要每个 `BuildBonePositions` 周期重新写入，而不是只设置一次。
+  再分配一份 `VMatrix`。Hands active 时保留 `_hiddenHandBones` 隐藏集合；隐藏的手骨与
+  头部骨都在同一回调中复制 Player 当前旋转后 park 到相机后方。Hands 不 active 时清空手部
+  隐藏集合，Body 手臂恢复显示。park 位置随每个 `BuildBonePositions` 周期和相机姿态重新写入。
 - 公开方法：`Body.new(config.Body, handBoneSet)`、`Ensure`、`Get`、`Clear`、`SetTransform(origin, angles)`。
 
 ## Camera
@@ -239,7 +242,8 @@ FirstPersonBody:IsFirstPersonActive(ply)
 
 ## 暂不实现
 
-- `Body_NoDraw` 混合、头/颈/hair 的 Park 方案（当前固定由 `Neck1` 子树的零缩放矩阵隐藏）。
+- `Body_NoDraw` 混合方案（当前改为在 Body prop 上 park 头部与手臂隐藏集合，并保留辅助视图
+  剔除来避免镜子／RT 中看到混合权重拉伸）。
 - 通用自定义 `RenderOverride` 管线、裁剪平面、SSAO 深度等渲染细节（当前仅在 `FpbBody`／`FpbHands`
   的 `RenderOverride` 中过滤 `STUDIO_SHADOWDEPTHTEXTURE`，其余 pass 正常 `DrawModel`）。
 - VR、Prone、`ShouldDisableLegs`、完整载具相机/`GetAllowWeaponsInVehicle` 特判等进一步

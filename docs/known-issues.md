@@ -35,8 +35,7 @@ Player/Body 模型保持不变，但 `Player:GetHands():GetModel()` 发生变化
 
 ### 影响
 
-- `FpbBody._syncBoneIndices` 仍是按旧 Hands 模型 mapping 计算的跳过列表；
-- `FpbBody._manipulatedHandBones` 仍记录旧 hiddenSet 上施加的 NaN scale；
+- `FpbBody._hiddenHandBones` 仍是旧 Hands 模型 mapping 推导的隐藏集合；
 - 新 Hands 模型对应的 `hiddenSet` 不会应用到 Body 手骨，可能继续隐藏旧骨集合或漏隐藏新骨集合，
   表现为 Body 手臂可见性与新的 Hands 模型不匹配，甚至重新出现双手。
 
@@ -47,12 +46,12 @@ Player/Body 模型保持不变，但 `Player:GetHands():GetModel()` 发生变化
 2. 但 `UpdateRepresentation` 只按 `hidden` 布尔值判断是否切换；当 `previousHidden == hidden == true`
    时调用 `FpbBody:SetHideHandBones(true)`，而 `SetHideHandBones` 在 `_hideHandBones` 已经是
    `true` 时直接 early return。
-3. 因此既不会执行 `_ApplyHandBoneVisibility` 重新应用 hiddenSet，也不会清空 `_syncBoneIndices`。
-4. `_syncBoneIndices` 目前只有两处清空：`FpbBody:_Destroy()` 和 `SetHideHandBones` 中 hidden
-   布尔值真正变化的分支。`_ApplyHandBoneVisibility` 自己不会重置它。
+3. 因此不会执行 `_RefreshHiddenHandBones`，`_hiddenHandBones` 仍指向旧 mapping 的隐藏集合。
+4. 当前隐藏集合由每帧 park 到相机后方应用；旧集合会让错误的骨骼被 park，而新集合中的骨骼
+   保持正常位置。
 
 ### 修复方向（尚未实施）
 
-在 Hands 模型或 mapping 的 hiddenSet 变化时，主动刷新 Body 手骨可见性：恢复旧的
-`_manipulatedHandBones` 缩放，清空 `_syncBoneIndices`，再按当前 mapping 重新应用。也就是让缓存
-失效由“hiddenSet 变化”驱动，而不是只监听 hidden 布尔值变化。
+在 Hands 模型或 mapping 的 hiddenSet 变化时，主动刷新 `_hiddenHandBones`，也就是让隐藏集合
+的刷新由“mapping 变化”驱动，而不是只监听 hidden 布尔值变化。当前 park 方案不再需要恢复
+NaN scale。

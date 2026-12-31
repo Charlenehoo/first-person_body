@@ -100,7 +100,7 @@ gamemode 的对应近/远裁剪距离）。
 | 射击原点 | `ply:EyePos()`（引擎玩家眼位，刻意不同于相机原点） |
 | 射击角度 | CreateMove 内由相机射线命中点推导出的 `aimAngles`，写入 `cmd:SetViewAngles` |
 | Body 姿势 | `ply` 的同索引骨骼矩阵 |
-| Body 手骨隐藏 | 正常模式：`ManipulateBoneScale(bone, Vector(nan,nan,nan))` 并跳过同步；载具模式：恢复 scale 并同步全部骨骼 |
+| Body 手骨隐藏 | 正常模式：隐藏集合内骨骼每帧复制 Player 旋转后 park 到相机后方 32 units；载具模式：清空手部隐藏集合，手臂恢复 Player 姿势 |
 | Hands 姿势/实体变换 | `Player:GetHands()` 实体及其骨骼矩阵 |
 | FOV 一致性 | `FpbFovSync`：同步 `viewmodel_fov` cvar；对 ARC9 包装 `GetViewModelFOV()`，对 Tool Gun 同步 `weapon.ViewModelFOV` |
 | 客户端 ConVar 定义 | `FpbConfig.ConVars`（`fpb_config.lua`）：名称、默认值、存档、help、范围；统一通过 `FpbConfig.GetConVar(name)` 获取/创建 |
@@ -171,7 +171,8 @@ Render Hook Order（主渲染）
 - `GM:CalcView` 在 `GM:CalcViewModelView` 之前执行，因此 `FpbViewModelView` 可以读取当前帧 `FpbViewState`。
 - `GM:CalcView` 的结果写入 `FpbViewState` 后，`CreateMove` 下一帧读取；这是一个明确的“上一帧相机快照”，不再依赖隐式 `EyePos()`。
 - `GM:RenderScene` 在 Render Hook Order 中位于 `PreDrawViewModels` 和所有 viewmodel/hands 绘制 hooks 之前，因此 `FpbRepresentation:SyncBody`（由 `App:_SyncBody` 委托）设置的 Body transform 在本帧后续 `DrawWorld` 的 `BuildBonePositions` 之前已经就绪。
-- Hands active 时 Body 隐藏 `FpbHandBoneSet` 推导的完整 Body 子树（含 BodyExclusive），只更新其余索引；Hands 不 active 时恢复操作过的 scale、同步全部骨骼，同时清空 `FpbHands`。
+- Hands active 时 Body 通过 `FpbHandBoneSet` 推导的完整 Body 子树（含 BodyExclusive）
+  park 到相机后方来隐藏；Hands 不 active 时清空手部隐藏集合、恢复手臂显示，同时清空 `FpbHands`。
 
 ### 4.2 仍需要注意的时序点
 
@@ -307,8 +308,8 @@ viewmodel FOV 同步。
 且处于载具时：
 
 - `FpbRepresentation:EnsureHands` 调用 `FpbHands:Clear()`，`SyncHands` 也会对残留 hands prop 设置 `NoDraw`
-- `FpbBody:SetHideHandBones(false)`：把手骨 scale 从 NaN 恢复为 `(1,1,1)`，不清空 Body；
-  同步索引列表重新包含全部骨骼，Body 复制的 player 手臂因此可见
+- `FpbBody:SetHideHandBones(false)`：清空手部隐藏集合，不再对手骨写 park 位置，不清空 Body；
+  Body 复制的 player 手臂因此可见
 - `IsFirstPersonActive` 仍为 `true`（Body/相机仍工作），只是不使用 FpbHands
 - `FirstPersonBody:IsHandBoneMappable` 返回 `false`，外部血液/命中 remap 应使用 `GetBody()`
 - 隐藏状态实际切换时发出 `FirstPersonBody.HandBoneVisibilityChanged(player, change)`；
